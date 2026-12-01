@@ -57,6 +57,7 @@ jobs:
           LINK_GRUPOS: ${{ vars.LINK_GRUPOS }}
           AVISO: ${{ vars.AVISO }}
           RODAPE: ${{ vars.RODAPE }}
+          WHATSAPP_CHAT_ID: ${{ vars.WHATSAPP_CHAT_ID }}
         run: python postar.py
 
       - name: Salvar memória do bot (o que já foi postado)
