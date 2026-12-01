@@ -1,0 +1,220 @@
+"""
+Postagem automática (roda no GitHub Actions a cada 30 min, de graça).
+
+A cada execução decide sozinho, pelo horário de Brasília:
+  - 8h (primeira execução do dia) -> mensagem de BOM DIA
+  - entre 8h e 22h                -> posta 1 oferta (no máximo 1 a cada INTERVALO_MINUTOS)
+  - 22h (primeira execução)       -> mensagem de BOA NOITE e para até o dia seguinte
+
+Uso manual:
+  python postar.py            -> modo automático (o que o horário mandar)
+  python postar.py oferta     -> força uma oferta agora
+  python postar.py bomdia | boanoite | teste
+Com SIMULAR=1 nada é enviado: só mostra na tela.
+"""
+
+import json
+import logging
+import os
+import random
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import httpx
+
+import frases
+from bot import montar_post  # mesmo modelo de post do bot manual
+from fontes import CATEGORIAS, Amazon, MercadoLivre, PlanilhaLala, Shopee
+
+PASTA = Path(__file__).resolve().parent
+ARQ_ESTADO = PASTA / "estado.json"
+FUSO = ZoneInfo("America/Sao_Paulo")
+
+TOKEN = (os.getenv("BOT_TOKEN") or "").strip()
+CANAL = (os.getenv("CANAL_ID") or "").strip()
+HORA_INICIO = int((os.getenv("HORA_INICIO") or "8"))
+HORA_FIM = int((os.getenv("HORA_FIM") or "22"))
+INTERVALO = int((os.getenv("INTERVALO_MINUTOS") or "30"))
+LALA_A_CADA = int((os.getenv("LALA_A_CADA") or "5"))  # 1 produto da Lala a cada N posts
+NAO_REPETIR_DIAS = int((os.getenv("NAO_REPETIR_DIAS") or "7"))
+SIMULAR = (os.getenv("SIMULAR") or "") == "1"
+
+logging.basicConfig(format="%(asctime)s | %(levelname)s | %(message)s", level=logging.INFO)
+log = logging.getLogger("postar")
+
+
+# ------------------------------------------------------------------ estado
+def carregar_estado() -> dict:
+    try:
+        return json.loads(ARQ_ESTADO.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def salvar_estado(e: dict):
+    ARQ_ESTADO.write_text(json.dumps(e, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def limpar_antigos(e: dict, agora: datetime):
+    limite = (agora - timedelta(days=NAO_REPETIR_DIAS)).date().isoformat()
+    e["postados"] = {k: v for k, v in e.get("postados", {}).items() if v >= limite}
+
+
+# ---------------------------------------------------------------- telegram
+def telegram(metodo: str, **dados):
+    if SIMULAR:
+        print(f"\n===== [SIMULAÇÃO] {metodo} =====")
+        print(dados.get("caption") or dados.get("text"))
+        if dados.get("photo"):
+            print(f"[foto] {dados['photo']}")
+        return {"ok": True}
+    r = httpx.post(f"https://api.telegram.org/bot{TOKEN}/{metodo}", data=dados, timeout=30)
+    resp = r.json()
+    if not resp.get("ok"):
+        raise RuntimeError(f"Telegram recusou ({metodo}): {resp.get('description')}")
+    return resp
+
+
+def enviar_texto(texto: str):
+    telegram("sendMessage", chat_id=CANAL, text=texto, parse_mode="HTML", disable_web_page_preview="true")
+
+
+def enviar_oferta(o: dict):
+    texto = montar_post(o, "telegram")
+    if o.get("foto") and len(texto) <= 1024:
+        try:
+            return telegram("sendPhoto", chat_id=CANAL, photo=o["foto"], caption=texto, parse_mode="HTML")
+        except RuntimeError as e:  # foto inválida: manda só o texto
+            log.warning("Foto falhou (%s), enviando sem foto", e)
+    telegram("sendMessage", chat_id=CANAL, text=texto, parse_mode="HTML")
+
+
+# ----------------------------------------------------------- achar oferta
+def fontes_ativas():
+    return [f for f in (Shopee(), Amazon(), MercadoLivre()) if f.ativa]
+
+
+def escolher_oferta(e: dict) -> dict | None:
+    postados = e.setdefault("postados", {})
+    total = e.get("total_posts", 0)
+
+    lala = PlanilhaLala(PASTA / "produtos_lalatstore.csv")
+    if LALA_A_CADA > 0 and total % LALA_A_CADA == LALA_A_CADA - 1 and lala.ativa:
+        produtos = lala.buscar()
+        # a Lala pode repetir, mas evita o mesmo produto no mesmo dia
+        hoje = datetime.now(FUSO).date().isoformat()
+        for p in produtos:
+            if postados.get(p["id"]) != hoje:
+                return p
+
+    fontes = fontes_ativas()
+    if not fontes:
+        log.warning("Nenhuma loja configurada (faltam as chaves das APIs).")
+        return lala.buscar()[0] if lala.ativa else None
+
+    cats = list(CATEGORIAS)
+    inicio = e.get("prox_categoria", 0)
+    for tentativa in range(len(cats) * 2):
+        cat = cats[(inicio + tentativa) % len(cats)]
+        termo = random.choice(CATEGORIAS[cat])
+        random.shuffle(fontes)
+        for fonte in fontes:
+            try:
+                achadas = fonte.buscar(cat, termo)
+            except Exception as ex:
+                log.warning("%s falhou em '%s': %s", fonte.nome, termo, ex)
+                continue
+            novas = [o for o in achadas if o["id"] not in postados and o.get("nome")]
+            log.info("%s · %s · '%s': %d ofertas, %d novas", fonte.nome, cat, termo, len(achadas), len(novas))
+            if novas:
+                # entre as 5 com maior desconto, sorteia uma (variedade)
+                novas.sort(key=lambda o: o.get("desconto") or 0, reverse=True)
+                e["prox_categoria"] = (inicio + tentativa + 1) % len(cats)
+                return random.choice(novas[:5])
+    return None
+
+
+# ------------------------------------------------------------------ ações
+def acao_oferta(e: dict, agora: datetime) -> bool:
+    o = escolher_oferta(e)
+    if not o:
+        log.warning("Nenhuma oferta nova encontrada desta vez.")
+        return False
+    if not o.get("chamada"):
+        o["chamada"] = frases.chamada(o.get("categoria", "geral"), o.get("desconto"))
+    enviar_oferta(o)
+    e.setdefault("postados", {})[o["id"]] = agora.date().isoformat()
+    e["total_posts"] = e.get("total_posts", 0) + 1
+    e["ultimo_post"] = agora.isoformat()
+    log.info("✅ Postado: [%s] %s", o["loja"], o["nome"][:70])
+    return True
+
+
+def modo_automatico(e: dict, agora: datetime):
+    hoje = agora.date().isoformat()
+    hora = agora.hour
+
+    if hora >= HORA_FIM:
+        if e.get("boa_noite") != hoje:
+            enviar_texto(frases.mensagem_boa_noite())
+            e["boa_noite"] = hoje
+            log.info("🌙 Boa noite enviado")
+        else:
+            log.info("Fora do horário. Até amanhã!")
+        return
+
+    if hora < HORA_INICIO:
+        log.info("Ainda não são %dh. Dormindo.", HORA_INICIO)
+        return
+
+    if e.get("bom_dia") != hoje:
+        enviar_texto(frases.mensagem_bom_dia())
+        e["bom_dia"] = hoje
+        log.info("☀️ Bom dia enviado")
+        return  # a primeira oferta vem na próxima execução
+
+    ultimo = e.get("ultimo_post")
+    if ultimo:
+        passou = (agora - datetime.fromisoformat(ultimo)).total_seconds() / 60
+        if passou < INTERVALO - 3:  # tolerância para o atraso do agendador
+            log.info("Último post há %.0f min (intervalo %d). Aguardando.", passou, INTERVALO)
+            return
+    acao_oferta(e, agora)
+
+
+def main():
+    if not SIMULAR and (not TOKEN or not CANAL):
+        sys.exit("❌ Configure BOT_TOKEN e CANAL_ID (nos Secrets do GitHub).")
+    modo = (sys.argv[1] if len(sys.argv) > 1 else (os.getenv("MODO") or "auto") or "auto").lower()
+    agora = datetime.now(FUSO)
+    e = carregar_estado()
+    limpar_antigos(e, agora)
+
+    if modo == "auto":
+        modo_automatico(e, agora)
+    elif modo == "oferta":
+        acao_oferta(e, agora)
+    elif modo == "bomdia":
+        enviar_texto(frases.mensagem_bom_dia())
+    elif modo == "boanoite":
+        enviar_texto(frases.mensagem_boa_noite())
+    elif modo == "teste":
+        ativas = [f.nome for f in fontes_ativas()]
+        lala = PlanilhaLala(PASTA / "produtos_lalatstore.csv")
+        if lala.ativa:
+            ativas.append(f"Lala T Store ({len(lala.produtos())} produtos)")
+        enviar_texto(
+            "✅ <b>Bot automático conectado!</b>\n\n"
+            f"Lojas ativas: {', '.join(ativas) or 'nenhuma ainda'}\n"
+            f"Horário: {HORA_INICIO}h às {HORA_FIM}h · 1 oferta a cada {INTERVALO} min"
+        )
+    else:
+        sys.exit(f"Modo desconhecido: {modo}")
+
+    salvar_estado(e)
+
+
+if __name__ == "__main__":
+    main()

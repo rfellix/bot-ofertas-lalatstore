@@ -1,0 +1,319 @@
+"""
+Fontes de ofertas: Shopee, Amazon, Mercado Livre e a planilha da Lala T Store.
+
+Cada fonte só liga se as chaves dela estiverem configuradas (variáveis de ambiente).
+Toda oferta volta como um dicionário no formato usado pelo bot:
+  {id, loja, categoria, nome, preco_por, preco_de, desconto, link, foto, extras}
+"""
+
+import csv
+import hashlib
+import json
+import logging
+import os
+import random
+import time
+from pathlib import Path
+
+import httpx
+
+log = logging.getLogger("fontes")
+
+DESCONTO_MINIMO = int((os.getenv("DESCONTO_MINIMO") or "25"))
+NOTA_MINIMA = float((os.getenv("NOTA_MINIMA") or "4.3"))
+
+# Palavras usadas para buscar ofertas em cada categoria (pode editar à vontade)
+CATEGORIAS = {
+    "casa": ["organizador", "jogo de cama", "jogo de panelas", "tapete", "cortina", "toalha de banho",
+             "luminária", "kit potes herméticos", "edredom", "travesseiro"],
+    "eletronicos": ["fone bluetooth", "smartwatch", "caixa de som bluetooth", "carregador turbo",
+                    "power bank", "smart tv", "echo dot", "mouse sem fio", "teclado", "câmera wifi"],
+    "celulares": ["smartphone samsung", "smartphone motorola", "iphone", "xiaomi redmi",
+                  "capinha celular", "película celular"],
+    "moda": ["vestido feminino", "tênis feminino", "tênis masculino", "bolsa feminina",
+             "conjunto feminino", "camiseta masculina", "relógio", "óculos de sol"],
+    "utilidades": ["air fryer", "aspirador de pó", "mop giratório", "garrafa térmica", "liquidificador",
+                   "panela elétrica", "cafeteira", "ferro de passar", "ventilador"],
+    "beleza": ["perfume feminino", "perfume masculino", "protetor solar", "sérum facial",
+               "kit maquiagem", "hidratante corporal", "skincare"],
+    "cabelo": ["óleo capilar", "kit shampoo condicionador", "máscara capilar", "secador de cabelo",
+               "chapinha", "escova secadora", "leave-in"],
+    "bebe": ["fralda", "lenço umedecido", "mamadeira", "carrinho de bebê", "body bebê",
+             "brinquedo bebê", "babá eletrônica"],
+}
+
+
+def _num(v) -> float | None:
+    try:
+        n = float(str(v).replace(",", "."))
+        return n if n > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+# =============================================================== SHOPEE
+class Shopee:
+    """Shopee Affiliate Open API (affiliate.shopee.com.br > Open API)."""
+
+    nome = "Shopee"
+    URL = (os.getenv("SHOPEE_API_URL") or "https://open-api.affiliate.shopee.com.br/graphql")
+
+    def __init__(self):
+        self.app_id = (os.getenv("SHOPEE_APP_ID") or "").strip()
+        self.secret = (os.getenv("SHOPEE_SECRET") or "").strip()
+
+    @property
+    def ativa(self):
+        return bool(self.app_id and self.secret)
+
+    def _chamar(self, query: str) -> dict:
+        payload = json.dumps({"query": query}, separators=(",", ":"))
+        ts = str(int(time.time()))
+        assinatura = hashlib.sha256((self.app_id + ts + payload + self.secret).encode()).hexdigest()
+        r = httpx.post(
+            self.URL,
+            content=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"SHA256 Credential={self.app_id}, Timestamp={ts}, Signature={assinatura}",
+            },
+            timeout=20,
+        )
+        r.raise_for_status()
+        dados = r.json()
+        if dados.get("errors"):
+            raise RuntimeError(f"Shopee: {dados['errors']}")
+        return dados["data"]
+
+    def buscar(self, categoria: str, termo: str) -> list[dict]:
+        termo_seguro = termo.replace('"', "")
+        query = (
+            '{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 30)'
+            "{nodes{itemId productName price priceMin priceMax priceDiscountRate "
+            "imageUrl offerLink shopName sales ratingStar}}}" % termo_seguro
+        )
+        nodes = self._chamar(query)["productOfferV2"]["nodes"] or []
+        ofertas = []
+        for n in nodes:
+            taxa = _num(n.get("priceDiscountRate")) or 0
+            desconto = int(round(taxa * 100 if taxa < 1 else taxa))
+            preco = _num(n.get("priceMin")) or _num(n.get("price"))
+            nota = _num(n.get("ratingStar")) or 0
+            if desconto < DESCONTO_MINIMO or not preco or not n.get("offerLink"):
+                continue
+            if nota and nota < NOTA_MINIMA:
+                continue
+            extras = []
+            vendas = int(_num(n.get("sales")) or 0)
+            if vendas >= 100:
+                extras.append(f"🔥 Mais de {vendas:,} vendidos".replace(",", "."))
+            if nota:
+                extras.append(f"⭐ Nota {nota:.1f}")
+            ofertas.append({
+                "id": f"shopee-{n['itemId']}",
+                "loja": "Shopee",
+                "categoria": categoria,
+                "nome": n.get("productName", "").strip(),
+                "preco_por": preco,
+                "preco_de": None,  # a API só informa o % de desconto
+                "desconto": desconto,
+                "link": n["offerLink"],
+                "foto": n.get("imageUrl"),
+                "extras": extras,
+            })
+        return ofertas
+
+
+# =============================================================== AMAZON
+class Amazon:
+    """
+    Amazon Creators API (substituta da antiga PA-API).
+    Credenciais: Amazon Associados > Ferramentas > Creators API.
+    """
+
+    nome = "Amazon"
+
+    def __init__(self):
+        self.cred_id = (os.getenv("AMAZON_CREDENTIAL_ID") or "").strip()
+        self.cred_secret = (os.getenv("AMAZON_CREDENTIAL_SECRET") or "").strip()
+        self.versao = (os.getenv("AMAZON_VERSION") or "2.1").strip()
+        self.tag = (os.getenv("AMAZON_TAG") or "").strip()
+        self._api = None
+
+    @property
+    def ativa(self):
+        return bool(self.cred_id and self.cred_secret and self.tag)
+
+    def _cliente(self):
+        if self._api is None:
+            from amazon_creatorsapi import AmazonCreatorsApi  # pacote python-amazon-paapi 7+
+            self._api = AmazonCreatorsApi(
+                self.cred_id, self.cred_secret, self.versao, self.tag, country="BR", throttling=1.5
+            )
+        return self._api
+
+    def buscar(self, categoria: str, termo: str) -> list[dict]:
+        from amazon_creatorsapi.errors import ItemsNotFoundError
+        try:
+            resultado = self._cliente().search_items(
+                keywords=termo, min_saving_percent=DESCONTO_MINIMO, item_count=10, min_reviews_rating=4
+            )
+        except ItemsNotFoundError:
+            return []
+        ofertas = []
+        for item in getattr(resultado, "items", None) or []:
+            try:
+                preco_obj = item.offers_v2.listings[0].price
+                preco = preco_obj.money.amount
+                desconto = int(getattr(preco_obj.savings, "percentage", 0) or 0)
+                base = getattr(preco_obj, "saving_basis", None)
+                preco_de = base.money.amount if base and base.money else None
+                nome = item.item_info.title.display_value
+                foto = item.images.primary.large.url
+            except (AttributeError, IndexError, TypeError):
+                continue
+            if desconto < DESCONTO_MINIMO or not preco:
+                continue
+            extras = []
+            rev = getattr(item, "customer_reviews", None)
+            nota = getattr(getattr(rev, "star_rating", None), "value", None)
+            if nota:
+                extras.append(f"⭐ Nota {float(nota):.1f}")
+            ofertas.append({
+                "id": f"amazon-{item.asin}",
+                "loja": "Amazon",
+                "categoria": categoria,
+                "nome": nome,
+                "preco_por": float(preco),
+                "preco_de": float(preco_de) if preco_de else None,
+                "desconto": desconto,
+                "link": item.detail_page_url,  # já vem com a sua tag de afiliado
+                "foto": foto,
+                "extras": extras,
+            })
+        return ofertas
+
+
+# ======================================================== MERCADO LIVRE
+class MercadoLivre:
+    """
+    Busca no Mercado Livre (developers.mercadolivre.com.br).
+    Só posta se ML_AFILIADO_PARAMS estiver configurado (os parâmetros do seu link
+    de afiliado), para nunca publicar link sem a sua comissão.
+    """
+
+    nome = "Mercado Livre"
+
+    def __init__(self):
+        self.client_id = (os.getenv("ML_CLIENT_ID") or "").strip()
+        self.secret = (os.getenv("ML_CLIENT_SECRET") or "").strip()
+        self.params_afiliado = (os.getenv("ML_AFILIADO_PARAMS") or "").strip().lstrip("?&")
+        self._token, self._expira = None, 0
+
+    @property
+    def ativa(self):
+        return bool(self.client_id and self.secret and self.params_afiliado)
+
+    def _token_valido(self) -> str:
+        if self._token and time.time() < self._expira:
+            return self._token
+        r = httpx.post(
+            "https://api.mercadolibre.com/oauth/token",
+            data={"grant_type": "client_credentials", "client_id": self.client_id, "client_secret": self.secret},
+            timeout=20,
+        )
+        r.raise_for_status()
+        d = r.json()
+        self._token, self._expira = d["access_token"], time.time() + int(d.get("expires_in", 21600)) - 300
+        return self._token
+
+    def buscar(self, categoria: str, termo: str) -> list[dict]:
+        r = httpx.get(
+            "https://api.mercadolibre.com/sites/MLB/search",
+            params={"q": termo, "limit": 50},
+            headers={"Authorization": f"Bearer {self._token_valido()}"},
+            timeout=20,
+        )
+        r.raise_for_status()
+        ofertas = []
+        for it in r.json().get("results", []):
+            preco, original = _num(it.get("price")), _num(it.get("original_price"))
+            if not preco or not original or original <= preco:
+                continue
+            desconto = round((1 - preco / original) * 100)
+            if desconto < DESCONTO_MINIMO:
+                continue
+            link = it.get("permalink", "")
+            link += ("&" if "?" in link else "?") + self.params_afiliado
+            foto = (it.get("thumbnail") or "").replace("-I.jpg", "-O.jpg").replace("http://", "https://")
+            extras = []
+            if (it.get("shipping") or {}).get("free_shipping"):
+                extras.append("🚚 Frete grátis")
+            ofertas.append({
+                "id": f"ml-{it['id']}",
+                "loja": "Mercado Livre",
+                "categoria": categoria,
+                "nome": it.get("title", "").strip(),
+                "preco_por": preco,
+                "preco_de": original,
+                "desconto": desconto,
+                "link": link,
+                "foto": foto or None,
+                "extras": extras,
+            })
+        return ofertas
+
+
+# ================================================ PLANILHA LALA T STORE
+class PlanilhaLala:
+    """
+    Produtos da Lala T Store (TikTok Shop) num arquivo CSV:
+      nome;preco;preco_de;link;foto;chamada;categoria
+    """
+
+    nome = "Lala T Store"
+
+    def __init__(self, arquivo: Path):
+        self.arquivo = arquivo
+
+    @property
+    def ativa(self):
+        return self.arquivo.exists() and bool(self.produtos())
+
+    def produtos(self) -> list[dict]:
+        try:
+            with open(self.arquivo, encoding="utf-8-sig", newline="") as f:
+                amostra = f.read(2048)
+                f.seek(0)
+                sep = ";" if amostra.count(";") >= amostra.count(",") else ","
+                linhas = list(csv.DictReader(f, delimiter=sep))
+        except FileNotFoundError:
+            return []
+        produtos = []
+        for i, l in enumerate(linhas):
+            l = {k.strip().lower(): (v or "").strip() for k, v in l.items() if k}
+            preco = _num((l.get("preco") or "").replace("R$", "").replace(".", "").replace(",", ".")) \
+                if "," in (l.get("preco") or "") else _num((l.get("preco") or "").replace("R$", ""))
+            if not l.get("nome") or not l.get("link") or not preco:
+                continue
+            de_txt = (l.get("preco_de") or "").replace("R$", "")
+            preco_de = _num(de_txt.replace(".", "").replace(",", ".")) if "," in de_txt else _num(de_txt)
+            produtos.append({
+                "id": f"lala-{hashlib.md5(l['link'].encode()).hexdigest()[:10]}",
+                "loja": "Lala T Store",
+                "categoria": l.get("categoria") or "geral",
+                "nome": l["nome"],
+                "preco_por": preco,
+                "preco_de": preco_de,
+                "desconto": round((1 - preco / preco_de) * 100) if preco_de and preco_de > preco else None,
+                "link": l["link"],
+                "foto": l.get("foto") or None,
+                "chamada": l.get("chamada") or None,
+                "extras": ["💖 Loja oficial Lala T Store no TikTok Shop"],
+            })
+        return produtos
+
+    def buscar(self, categoria: str = "", termo: str = "") -> list[dict]:
+        p = self.produtos()
+        random.shuffle(p)
+        return p

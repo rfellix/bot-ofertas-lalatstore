@@ -1,0 +1,101 @@
+BOT DE OFERTAS — LALA T STORE  (@lalatstore_ofertas_bot  ->  t.me/lalatstore_ofertas)
+====================================================================================
+
+O QUE ELE FAZ SOZINHO (de graça, sem o seu PC ligado)
+  08:00        mensagem de BOM DIA (muda todo dia)
+  08h às 22h   1 oferta a cada 30 min (ou 15), só com 25%+ de desconto,
+               alternando: casa, eletrônicos, celulares, moda, utilidades,
+               beleza, cabelo e bebê. Não repete produto por 7 dias.
+               A cada 5 posts, 1 produto da Lala T Store (planilha).
+  22:00        mensagem de BOA NOITE e para até o dia seguinte
+
+Ele roda no GitHub Actions (gratuito, não pede cartão).
+
+------------------------------------------------------------------
+PASSO 1 — CRIAR A CONTA NO GITHUB (5 min)
+------------------------------------------------------------------
+  1. Entre em github.com > Sign up > crie a conta com seu e-mail.
+  2. Clique no "+" (canto de cima) > New repository
+       Repository name:  bot-ofertas-lalatstore
+       Marque PUBLIC  (público = minutos ilimitados e grátis. As senhas
+       NÃO ficam visíveis: elas vão nos "Secrets", que ninguém vê)
+       > Create repository
+  3. Na página do repositório: "uploading an existing file"
+     > arraste TODOS os arquivos desta pasta, INCLUSIVE a pasta .github
+       (no Windows, se a pasta .github não aparecer: Exibir > Itens ocultos)
+     > Commit changes
+
+------------------------------------------------------------------
+PASSO 2 — COLOCAR AS SENHAS (SECRETS) — só você faz, ninguém vê
+------------------------------------------------------------------
+  No repositório: Settings > Secrets and variables > Actions
+
+  Aba "Secrets" > New repository secret  (nome exatamente assim):
+    BOT_TOKEN                 token do @BotFather          (OBRIGATÓRIO)
+    SHOPEE_APP_ID             AppID da Shopee Open API
+    SHOPEE_SECRET             Secret da Shopee Open API
+    AMAZON_CREDENTIAL_ID      Credential ID da Creators API
+    AMAZON_CREDENTIAL_SECRET  Credential Secret da Creators API
+    AMAZON_TAG                seu ID de rastreamento (ex: lalatstore-20)
+    ML_CLIENT_ID              (Mercado Livre — ver passo 4)
+    ML_CLIENT_SECRET
+    ML_AFILIADO_PARAMS
+
+  Aba "Variables" > New repository variable:
+    CANAL_ID           @lalatstore_ofertas                 (OBRIGATÓRIO)
+    INTERVALO_MINUTOS  30   (ou 15)
+    DESCONTO_MINIMO    25
+    AMAZON_VERSION     a "Version" que aparece junto da credencial Amazon
+    LINK_GRUPOS        (opcional) link "Confira promoções... nos grupos"
+    AVISO              (opcional) ex: 🚨 HOJE É CYBER MONDAY! Liga as notificações!
+
+  Loja sem chave = o bot simplesmente não usa aquela loja. Dá para começar
+  só com a Shopee e ir adicionando as outras depois.
+
+------------------------------------------------------------------
+PASSO 3 — LIGAR E TESTAR
+------------------------------------------------------------------
+  1. Aba "Actions" > se pedir, clique em "I understand... enable"
+  2. Clique em "Ofertas automáticas" > Run workflow > modo: teste > Run
+     -> aparece no canal "✅ Bot automático conectado!" com as lojas ativas
+  3. Rode de novo com modo: oferta -> posta uma oferta na hora
+  Pronto! A partir daí ele roda sozinho todo dia.
+  (Se der erro, clique na execução com ❌ e me mande um print.)
+
+------------------------------------------------------------------
+PASSO 4 — CHAVES DAS LOJAS
+------------------------------------------------------------------
+  SHOPEE (comece por ela)
+    affiliate.shopee.com.br > menu "Open API" > solicitar acesso
+    Quando aprovar, copie AppID e Secret.
+
+  AMAZON
+    Amazon Associados > Ferramentas > Creators API > criar credencial.
+    Copie Credential ID, Secret e a Version. Seu ID de rastreamento
+    fica no topo do painel (ex: lalatstore-20).
+    Obs: a Amazon pode exigir algumas vendas antes de liberar a API.
+
+  MERCADO LIVRE
+    1. developers.mercadolivre.com.br > Criar aplicação > copie
+       Client ID e Client Secret.
+    2. Abra um link de afiliado seu (meli.la/...) no navegador e copie o
+       endereço COMPLETO que abrir. Me mande, que eu te digo o que vai
+       em ML_AFILIADO_PARAMS. (Sem isso o bot não posta ML, para não
+       publicar link sem a sua comissão.)
+
+  LALA T STORE (TikTok Shop)
+    Preencha o arquivo produtos_lalatstore.csv (abre no Excel), igual ao
+    produtos_lalatstore_EXEMPLO.csv:
+      nome;preco;preco_de;link;foto;chamada;categoria
+    Para atualizar: no GitHub, clique no arquivo > lápis (editar) > salvar.
+
+------------------------------------------------------------------
+QUERO MUDAR...
+------------------------------------------------------------------
+  Intervalo/desconto/aviso  -> Settings > Variables (vale na próxima execução)
+  Frases de bom dia/noite   -> arquivo frases.py
+  Palavras das categorias   -> arquivo fontes.py (lista CATEGORIAS)
+  Postar uma oferta na mão  -> bot.py no PC (iniciar_bot.bat) ou peça pra mim
+
+OBSERVAÇÃO: o GitHub às vezes atrasa alguns minutos o horário agendado.
+É normal: o bom dia pode sair 8h05, 8h15... e o intervalo pode variar.
