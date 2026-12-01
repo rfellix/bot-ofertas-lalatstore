@@ -1,0 +1,68 @@
+name: Ofertas automáticas
+
+on:
+  schedule:
+    # Horário em UTC (Brasília = UTC-3). Roda das 7h às 22h59 de Brasília, a cada 15 min.
+    # Minutos "quebrados" para fugir do horário de pico do GitHub.
+    - cron: "7,22,37,52 10-23 * * *"
+    - cron: "7,22,37,52 0-1 * * *"
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "O que fazer agora"
+        type: choice
+        default: teste
+        options: [teste, oferta, bomdia, boanoite, auto]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ofertas
+  cancel-in-progress: false
+
+jobs:
+  postar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Postar
+        env:
+          MODO: ${{ github.event.inputs.modo || 'auto' }}
+          # --- Secrets (Settings > Secrets and variables > Actions > Secrets)
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
+          SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
+          AMAZON_CREDENTIAL_ID: ${{ secrets.AMAZON_CREDENTIAL_ID }}
+          AMAZON_CREDENTIAL_SECRET: ${{ secrets.AMAZON_CREDENTIAL_SECRET }}
+          AMAZON_VERSION: ${{ vars.AMAZON_VERSION }}
+          AMAZON_TAG: ${{ secrets.AMAZON_TAG }}
+          ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
+          ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
+          ML_AFILIADO_PARAMS: ${{ secrets.ML_AFILIADO_PARAMS }}
+          # --- Variables (Settings > Secrets and variables > Actions > Variables)
+          CANAL_ID: ${{ vars.CANAL_ID }}
+          INTERVALO_MINUTOS: ${{ vars.INTERVALO_MINUTOS }}
+          DESCONTO_MINIMO: ${{ vars.DESCONTO_MINIMO }}
+          LALA_A_CADA: ${{ vars.LALA_A_CADA }}
+          LINK_GRUPOS: ${{ vars.LINK_GRUPOS }}
+          AVISO: ${{ vars.AVISO }}
+          RODAPE: ${{ vars.RODAPE }}
+        run: python postar.py
+
+      - name: Salvar memória do bot (o que já foi postado)
+        if: always()
+        run: |
+          git config user.name "bot-ofertas"
+          git config user.email "bot-ofertas@users.noreply.github.com"
+          git add estado.json || true
+          git diff --cached --quiet || (git commit -m "estado do bot" && git push)
