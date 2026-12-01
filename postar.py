@@ -40,6 +40,8 @@ INTERVALO = int((os.getenv("INTERVALO_MINUTOS") or "30"))
 LALA_A_CADA = int((os.getenv("LALA_A_CADA") or "5"))  # 1 produto da Lala a cada N posts
 NAO_REPETIR_DIAS = int((os.getenv("NAO_REPETIR_DIAS") or "7"))
 SIMULAR = (os.getenv("SIMULAR") or "") == "1"
+# Chat privado que recebe a cópia de cada post no formato do WhatsApp (opcional)
+WHATSAPP_CHAT_ID = (os.getenv("WHATSAPP_CHAT_ID") or "").strip()
 
 logging.basicConfig(format="%(asctime)s | %(levelname)s | %(message)s", level=logging.INFO)
 log = logging.getLogger("postar")
@@ -79,16 +81,34 @@ def telegram(metodo: str, **dados):
 
 def enviar_texto(texto: str):
     telegram("sendMessage", chat_id=CANAL, text=texto, parse_mode="HTML", disable_web_page_preview="true")
+    copia_whatsapp(texto)
+
+
+def copia_whatsapp(texto: str, foto: str | None = None):
+    """Manda pra você, no privado, a foto + o texto prontos pra colar no canal do WhatsApp."""
+    if not WHATSAPP_CHAT_ID:
+        return
+    try:
+        if foto:
+            telegram("sendPhoto", chat_id=WHATSAPP_CHAT_ID, photo=foto,
+                     caption="📲 Foto para o WhatsApp (segure > Salvar ou Compartilhar)")
+        telegram("sendMessage", chat_id=WHATSAPP_CHAT_ID, text=texto, disable_web_page_preview="true")
+    except Exception as e:  # a cópia nunca pode atrapalhar o post do canal
+        log.warning("Cópia para o WhatsApp falhou: %s", e)
 
 
 def enviar_oferta(o: dict):
     texto = montar_post(o, "telegram")
+    foto_ok = False
     if o.get("foto") and len(texto) <= 1024:
         try:
-            return telegram("sendPhoto", chat_id=CANAL, photo=o["foto"], caption=texto, parse_mode="HTML")
+            telegram("sendPhoto", chat_id=CANAL, photo=o["foto"], caption=texto, parse_mode="HTML")
+            foto_ok = True
         except RuntimeError as e:  # foto inválida: manda só o texto
             log.warning("Foto falhou (%s), enviando sem foto", e)
-    telegram("sendMessage", chat_id=CANAL, text=texto, parse_mode="HTML")
+    if not foto_ok:
+        telegram("sendMessage", chat_id=CANAL, text=texto, parse_mode="HTML")
+    copia_whatsapp(montar_post(o, "whatsapp"), o.get("foto") if foto_ok else None)
 
 
 # ----------------------------------------------------------- achar oferta
