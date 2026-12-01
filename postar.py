@@ -170,10 +170,11 @@ def modo_automatico(e: dict, agora: datetime):
         return
 
     if e.get("bom_dia") != hoje:
-        enviar_texto(frases.mensagem_bom_dia())
         e["bom_dia"] = hoje
-        log.info("☀️ Bom dia enviado")
-        return  # a primeira oferta vem na próxima execução
+        if hora < HORA_INICIO + 2:  # bom dia só de manhã (se ligar o bot à tarde, não manda)
+            enviar_texto(frases.mensagem_bom_dia())
+            log.info("☀️ Bom dia enviado")
+            return  # a primeira oferta vem na próxima execução
 
     ultimo = e.get("ultimo_post")
     if ultimo:
@@ -185,14 +186,21 @@ def modo_automatico(e: dict, agora: datetime):
 
 
 def main():
-    if not SIMULAR and (not TOKEN or not CANAL):
-        sys.exit("❌ Configure BOT_TOKEN e CANAL_ID (nos Secrets do GitHub).")
     modo = (sys.argv[1] if len(sys.argv) > 1 else (os.getenv("MODO") or "auto") or "auto").lower()
+    if not SIMULAR and (not TOKEN or not CANAL):
+        if modo == "auto":  # agendado: só avisa no log, sem gerar erro/e-mail
+            log.warning("BOT_TOKEN ou CANAL_ID ainda não configurados. Nada a fazer.")
+            return
+        sys.exit("❌ Configure o secret BOT_TOKEN e a variável CANAL_ID no GitHub.")
     agora = datetime.now(FUSO)
     e = carregar_estado()
     limpar_antigos(e, agora)
 
     if modo == "auto":
+        tem_lala = PlanilhaLala(PASTA / "produtos_lalatstore.csv").ativa
+        if not fontes_ativas() and not tem_lala:
+            log.warning("Nenhuma loja configurada ainda (faltam as chaves). Bot aguardando, nada foi postado.")
+            return
         modo_automatico(e, agora)
     elif modo == "oferta":
         acao_oferta(e, agora)
