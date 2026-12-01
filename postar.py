@@ -15,6 +15,7 @@ Com SIMULAR=1 nada é enviado: só mostra na tela.
 
 import json
 import logging
+import re
 import os
 import random
 import sys
@@ -88,6 +89,8 @@ def copia_whatsapp(texto: str, foto: str | None = None):
     """Manda pra você, no privado, a foto + o texto prontos pra colar no canal do WhatsApp."""
     if not WHATSAPP_CHAT_ID:
         return
+    texto = re.sub(r"</?b>", "*", texto)
+    texto = re.sub(r"<[^>]+>", "", texto)
     try:
         if foto:
             telegram("sendPhoto", chat_id=WHATSAPP_CHAT_ID, photo=foto,
