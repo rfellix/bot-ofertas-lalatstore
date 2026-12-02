@@ -322,7 +322,7 @@ class PlanilhaLala:
             preco_de = _num(de_txt.replace(".", "").replace(",", ".")) if "," in de_txt else _num(de_txt)
             produtos.append({
                 "id": f"lala-{hashlib.md5(l['link'].encode()).hexdigest()[:10]}",
-                "loja": "Lala T Store",
+                "loja": "TikTok Shop",
                 "categoria": l.get("categoria") or "geral",
                 "nome": l["nome"],
                 "preco_por": preco,
@@ -331,7 +331,7 @@ class PlanilhaLala:
                 "link": l["link"],
                 "foto": l.get("foto") or None,
                 "chamada": l.get("chamada") or None,
-                "extras": ["💖 Loja oficial Lala T Store no TikTok Shop"],
+                "extras": ["💖 Achadinho da vitrine Lala T Store no TikTok Shop"],
             })
         self._cache = produtos
         return list(produtos)
