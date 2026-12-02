@@ -220,17 +220,15 @@ def main():
     limpar_antigos(e, agora)
 
     if modo == "auto":
-        tem_lala = PlanilhaLala(PASTA / "produtos_lalatstore.csv").ativa
-        if not fontes_ativas() and not tem_lala:
-            log.warning("Nenhuma loja configurada ainda (faltam as chaves). Bot aguardando, nada foi postado.")
-            return
-        modo_automatico(e, agora)
+        modo_automatico(e, agora)  # bom dia/boa noite sempre; ofertas só se houver loja/planilha
     elif modo == "oferta":
         acao_oferta(e, agora)
     elif modo == "bomdia":
         enviar_texto(frases.mensagem_bom_dia())
+        e["bom_dia"] = agora.date().isoformat()
     elif modo == "boanoite":
         enviar_texto(frases.mensagem_boa_noite())
+        e["boa_noite"] = agora.date().isoformat()
     elif modo == "teste":
         ativas = [f.nome for f in fontes_ativas()]
         lala = PlanilhaLala(PASTA / "produtos_lalatstore.csv")
