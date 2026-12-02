@@ -58,6 +58,7 @@ jobs:
           AVISO: ${{ vars.AVISO }}
           RODAPE: ${{ vars.RODAPE }}
           WHATSAPP_CHAT_ID: ${{ vars.WHATSAPP_CHAT_ID }}
+          LALA_PLANILHA_URL: ${{ vars.LALA_PLANILHA_URL }}
         run: python postar.py
 
       - name: Salvar memória do bot (o que já foi postado)
