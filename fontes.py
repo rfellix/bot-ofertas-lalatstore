@@ -331,6 +331,7 @@ class PlanilhaLala:
                 "link": l["link"],
                 "foto": l.get("foto") or None,
                 "chamada": l.get("chamada") or None,
+                "a_partir": (l.get("a_partir_de") or "").lower() in ("sim", "s", "x", "1"),
                 "extras": ["💖 Achadinho da vitrine Lala T Store no TikTok Shop"],
             })
         self._cache = produtos

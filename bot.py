@@ -142,7 +142,8 @@ def montar_post(o: dict, estilo: str = "telegram") -> str:
     sufixo = f" {esc(o['sufixo'])}" if o.get("sufixo") else ""
     if de and de > por:
         precos.append(f"❌ DE {s_(reais(de))}")
-    precos.append(f"🔥 POR {b(reais(por))}{sufixo} 🔥")
+    rotulo = "A PARTIR DE" if o.get("a_partir") else "POR"
+    precos.append(f"🔥 {rotulo} {b(reais(por))}{sufixo} 🔥")
     if not (de and de > por) and o.get("desconto"):
         precos.append(f"📉 {b(str(o['desconto']) + '% OFF')}")
     blocos.append("\n".join(precos))
