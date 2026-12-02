@@ -139,16 +139,19 @@ def escolher_oferta(e: dict) -> dict | None:
             if (postados.get(p["id"]) or "")[:10] != hoje:
                 return p
 
-    fontes = fontes_ativas()
-    if not fontes:
-        log.warning("Nenhuma loja configurada (faltam as chaves das APIs).")
+    def proximo_da_vitrine():
+        # roda a lista inteira antes de repetir
+        # (nunca postado primeiro, depois o que foi postado há mais tempo)
         if not lala.ativa:
             return None
-        # só a vitrine ativa: roda a lista inteira antes de repetir
-        # (nunca postado primeiro, depois o que foi postado há mais tempo)
         produtos = lala.buscar()
         produtos.sort(key=lambda p: postados.get(p["id"]) or "")
         return produtos[0]
+
+    fontes = fontes_ativas()
+    if not fontes:
+        log.warning("Nenhuma loja configurada (faltam as chaves das APIs).")
+        return proximo_da_vitrine()
 
     cats = list(CATEGORIAS)
     inicio = e.get("prox_categoria", 0)
@@ -169,7 +172,10 @@ def escolher_oferta(e: dict) -> dict | None:
                 novas.sort(key=lambda o: o.get("desconto") or 0, reverse=True)
                 e["prox_categoria"] = (inicio + tentativa + 1) % len(cats)
                 return random.choice(novas[:5])
-    return None
+    # nenhuma loja trouxe oferta (API fora do ar, conta ainda não liberada...):
+    # posta da vitrine para o canal não ficar parado
+    log.warning("Nenhuma oferta nova nas lojas; usando a vitrine Lala.")
+    return proximo_da_vitrine()
 
 
 # ------------------------------------------------------------------ ações
