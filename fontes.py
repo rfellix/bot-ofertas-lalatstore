@@ -275,23 +275,45 @@ class PlanilhaLala:
 
     def __init__(self, arquivo: Path):
         self.arquivo = arquivo
+        # Planilha do Google publicada como CSV (Arquivo > Compartilhar > Publicar na Web > CSV)
+        self.url = (os.getenv("LALA_PLANILHA_URL") or "").strip()
+        self._cache = None
 
     @property
     def ativa(self):
-        return self.arquivo.exists() and bool(self.produtos())
+        return bool(self.produtos())
+
+    def _texto_csv(self) -> str:
+        if self.url:
+            try:
+                r = httpx.get(self.url, timeout=20, follow_redirects=True)
+                r.raise_for_status()
+                return r.content.decode("utf-8-sig")
+            except Exception as e:
+                log.warning("Não consegui ler a planilha do Google (%s); usando o arquivo local", e)
+        try:
+            return self.arquivo.read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            return ""
 
     def produtos(self) -> list[dict]:
-        try:
-            with open(self.arquivo, encoding="utf-8-sig", newline="") as f:
-                amostra = f.read(2048)
-                f.seek(0)
-                sep = ";" if amostra.count(";") >= amostra.count(",") else ","
-                linhas = list(csv.DictReader(f, delimiter=sep))
-        except FileNotFoundError:
+        if self._cache is not None:
+            return list(self._cache)
+        texto = self._texto_csv()
+        if not texto.strip():
+            self._cache = []
             return []
+        amostra = texto[:2048]
+        sep = ";" if amostra.count(";") > amostra.count(",") else ","
+        import io
+        linhas = list(csv.DictReader(io.StringIO(texto), delimiter=sep))
         produtos = []
         for i, l in enumerate(linhas):
             l = {k.strip().lower(): (v or "").strip() for k, v in l.items() if k}
+            if l.get("ativo", "sim").lower() in ("nao", "não", "n", "0", "false"):
+                continue
+            if l.get("nome", "").upper().startswith("EXEMPLO"):
+                continue
             preco = _num((l.get("preco") or "").replace("R$", "").replace(".", "").replace(",", ".")) \
                 if "," in (l.get("preco") or "") else _num((l.get("preco") or "").replace("R$", ""))
             if not l.get("nome") or not l.get("link") or not preco:
@@ -311,7 +333,8 @@ class PlanilhaLala:
                 "chamada": l.get("chamada") or None,
                 "extras": ["💖 Loja oficial Lala T Store no TikTok Shop"],
             })
-        return produtos
+        self._cache = produtos
+        return list(produtos)
 
     def buscar(self, categoria: str = "", termo: str = "") -> list[dict]:
         p = self.produtos()
