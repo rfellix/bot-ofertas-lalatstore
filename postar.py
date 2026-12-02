@@ -92,9 +92,16 @@ def copia_whatsapp(texto: str, foto: str | None = None):
     texto = re.sub(r"</?b>", "*", texto)
     texto = re.sub(r"<[^>]+>", "", texto)
     try:
+        # Foto + texto numa mensagem só: é só tocar em Compartilhar > WhatsApp
+        # que a imagem vai junto com a legenda.
+        if foto and len(texto) <= 1024:
+            try:
+                telegram("sendPhoto", chat_id=WHATSAPP_CHAT_ID, photo=foto, caption=texto)
+                return
+            except Exception as e:
+                log.warning("Foto da cópia falhou (%s), mandando separado", e)
         if foto:
-            telegram("sendPhoto", chat_id=WHATSAPP_CHAT_ID, photo=foto,
-                     caption="📲 Foto para o WhatsApp (segure > Salvar ou Compartilhar)")
+            telegram("sendPhoto", chat_id=WHATSAPP_CHAT_ID, photo=foto)
         telegram("sendMessage", chat_id=WHATSAPP_CHAT_ID, text=texto, disable_web_page_preview="true")
     except Exception as e:  # a cópia nunca pode atrapalhar o post do canal
         log.warning("Cópia para o WhatsApp falhou: %s", e)
