@@ -136,13 +136,19 @@ def escolher_oferta(e: dict) -> dict | None:
         # a Lala pode repetir, mas evita o mesmo produto no mesmo dia
         hoje = datetime.now(FUSO).date().isoformat()
         for p in produtos:
-            if postados.get(p["id"]) != hoje:
+            if (postados.get(p["id"]) or "")[:10] != hoje:
                 return p
 
     fontes = fontes_ativas()
     if not fontes:
         log.warning("Nenhuma loja configurada (faltam as chaves das APIs).")
-        return lala.buscar()[0] if lala.ativa else None
+        if not lala.ativa:
+            return None
+        # só a vitrine ativa: roda a lista inteira antes de repetir
+        # (nunca postado primeiro, depois o que foi postado há mais tempo)
+        produtos = lala.buscar()
+        produtos.sort(key=lambda p: postados.get(p["id"]) or "")
+        return produtos[0]
 
     cats = list(CATEGORIAS)
     inicio = e.get("prox_categoria", 0)
@@ -175,7 +181,7 @@ def acao_oferta(e: dict, agora: datetime) -> bool:
     if not o.get("chamada"):
         o["chamada"] = frases.chamada(o.get("categoria", "geral"), o.get("desconto"))
     enviar_oferta(o)
-    e.setdefault("postados", {})[o["id"]] = agora.date().isoformat()
+    e.setdefault("postados", {})[o["id"]] = agora.isoformat(timespec="seconds")
     e["total_posts"] = e.get("total_posts", 0) + 1
     e["ultimo_post"] = agora.isoformat()
     log.info("✅ Postado: [%s] %s", o["loja"], o["nome"][:70])
