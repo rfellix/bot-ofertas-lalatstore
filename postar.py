@@ -186,6 +186,9 @@ def acao_oferta(e: dict, agora: datetime) -> bool:
         return False
     if not o.get("chamada"):
         o["chamada"] = frases.chamada(o.get("categoria", "geral"), o.get("desconto"))
+    esp = frases.data_especial(agora.date())
+    if esp:
+        o["extras"] = [esp["post"]] + list(o.get("extras") or [])
     enviar_oferta(o)
     e.setdefault("postados", {})[o["id"]] = agora.isoformat(timespec="seconds")
     e["total_posts"] = e.get("total_posts", 0) + 1
