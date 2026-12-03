@@ -265,6 +265,18 @@ class MercadoLivre:
 
 
 # ================================================ PLANILHA LALA T STORE
+def _loja_do_link(link: str, loja: str = "") -> tuple[str, list[str]]:
+    """Descobre a loja pela coluna 'loja' (opcional) ou pelo próprio link."""
+    l = ((loja or "") + " " + link).lower()
+    if "amazon" in l or "amzn." in l:
+        return "Amazon", ["📦 Oferta Amazon", "⏰ Preço sujeito a alteração"]
+    if "shopee" in l or "shp.ee" in l:
+        return "Shopee", ["🧡 Achadinho da Shopee"]
+    if "mercadoli" in l or "meli.la" in l:
+        return "Mercado Livre", ["💛 Oferta Mercado Livre"]
+    return "TikTok Shop", ["💖 Achadinho da vitrine Lala T Store no TikTok Shop"]
+
+
 class PlanilhaLala:
     """
     Produtos da Lala T Store (TikTok Shop) num arquivo CSV:
@@ -320,9 +332,10 @@ class PlanilhaLala:
                 continue
             de_txt = (l.get("preco_de") or "").replace("R$", "")
             preco_de = _num(de_txt.replace(".", "").replace(",", ".")) if "," in de_txt else _num(de_txt)
+            loja, extras = _loja_do_link(l["link"], l.get("loja"))
             produtos.append({
                 "id": f"lala-{hashlib.md5(l['link'].encode()).hexdigest()[:10]}",
-                "loja": "TikTok Shop",
+                "loja": loja,
                 "categoria": l.get("categoria") or "geral",
                 "nome": l["nome"],
                 "preco_por": preco,
@@ -332,7 +345,7 @@ class PlanilhaLala:
                 "foto": l.get("foto") or None,
                 "chamada": l.get("chamada") or None,
                 "a_partir": (l.get("a_partir_de") or "").lower() in ("sim", "s", "x", "1"),
-                "extras": ["💖 Achadinho da vitrine Lala T Store no TikTok Shop"],
+                "extras": extras,
             })
         self._cache = produtos
         return list(produtos)
