@@ -262,6 +262,18 @@ def data_especial(hoje: date | None = None) -> dict | None:
         (date(a, 11, 1), date(a, 11, 11), "11.11",
          "🔥 Promoção 11.11", "🔥 Esquenta 11.11! Dia de desconto gigante nas lojas 🛒"),
     ]
+    # dias "duplos" (1.1, 2.2 ... 12.12): têm prioridade sobre as outras datas
+    if hoje.day == hoje.month and hoje.month != 1:  # 1.1 fica com o Ano Novo
+        dd = f"{hoje.day}.{hoje.month}"
+        return {"nome": f"Dia {dd}",
+                "post": f"🔥 É HOJE: DIA {dd}! Oferta especial, só hoje!",
+                "bom_dia": f"🔥 HOJE É DIA {dd}! Dia de desconto nas lojas, vou soltar as melhores ofertas o dia todo. Fica de olho! 🛒"}
+    amanha = hoje + timedelta(days=1)
+    if amanha.day == amanha.month and amanha.month != 1:
+        dd = f"{amanha.day}.{amanha.month}"
+        return {"nome": f"Véspera {dd}",
+                "post": f"⏳ Esquenta {dd}: amanhã tem mais, ative as notificações!",
+                "bom_dia": f"⏳ AMANHÃ É DIA {dd}! Ativa as notificações do canal pra não perder nada 🔔"}
     for ini, fim, nome, post, bd in janelas:
         if ini <= hoje <= fim:
             return {"nome": nome, "post": post, "bom_dia": bd}
