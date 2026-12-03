@@ -5,7 +5,7 @@ Para mudar o estilo, é só editar/adicionar frases nas listas abaixo.
 """
 
 import random
-from datetime import date
+from datetime import date, timedelta
 
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 
@@ -170,6 +170,9 @@ def mensagem_bom_dia() -> str:
         _escolher_sem_repetir(BOM_DIA_CORPO, "bd2"),
         _escolher_sem_repetir(BOM_DIA_FECHO, "bd3"),
     ]
+    esp = data_especial()
+    if esp:
+        partes.insert(1, esp["bom_dia"])
     return "\n\n".join(partes)
 
 
@@ -189,3 +192,77 @@ def chamada(categoria: str, desconto: int | None = None) -> str:
     if random.random() < 0.2:
         lista = CHAMADAS["geral"]
     return random.choice(lista)
+
+# ------------------------------------------------------------------ datas especiais
+def _pascoa(ano: int) -> date:
+    a, b, c = ano % 19, ano // 100, ano % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    mes = (h + l - 7 * m + 114) // 31
+    dia = ((h + l - 7 * m + 114) % 31) + 1
+    return date(ano, mes, dia)
+
+
+def _n_domingo(ano: int, mes: int, n: int) -> date:
+    d = date(ano, mes, 1)
+    d += timedelta(days=(6 - d.weekday()) % 7)
+    return d + timedelta(weeks=n - 1)
+
+
+def _black_friday(ano: int) -> date:
+    d = date(ano, 11, 1)
+    d += timedelta(days=(3 - d.weekday()) % 7)  # 1ª quinta
+    return d + timedelta(weeks=3, days=1)        # sexta após a 4ª quinta
+
+
+def data_especial(hoje: date | None = None) -> dict | None:
+    """Campanha sazonal do dia: {'nome', 'post', 'bom_dia'} ou None."""
+    hoje = hoje or date.today()
+    a = hoje.year
+    pas = _pascoa(a)
+    carnaval = pas - timedelta(days=47)
+    bf = _black_friday(a)
+    janelas = [
+        # (início, fim, nome, linha no post, linha no bom dia)
+        (bf - timedelta(days=6), bf + timedelta(days=3), "Black Friday",
+         "🖤 ESQUENTA BLACK FRIDAY: preço baixo de verdade!", "🖤 Semana de BLACK FRIDAY! Hoje tem oferta pesada no canal, fica de olho! 🔥"),
+        (date(a, 12, 1), date(a, 12, 25), "Natal",
+         "🎄 Achadinho de Natal: garanta o presente antes de acabar!", "🎄 Contagem regressiva pro NATAL! Hoje tem presente bom e barato por aqui 🎁"),
+        (date(a, 12, 26), date(a, 12, 31), "Ano Novo",
+         "🥂 Oferta de Ano Novo: comece o ano economizando!", "🥂 Clima de ANO NOVO! Bora fechar o ano economizando ✨"),
+        (date(a, 1, 1), date(a, 1, 3), "Ano Novo",
+         "✨ Ano novo, preço novo: aproveite!", "✨ FELIZ ANO NOVO! Que esse ano seja cheio de achadinhos 🥳"),
+        (carnaval - timedelta(days=10), carnaval + timedelta(days=1), "Carnaval",
+         "🎭 Oferta de CARNAVAL: corre que é só até a folia!", "🎭 Chegou o CARNAVAL! Oferta pra curtir a folia sem gastar muito 🎉"),
+        (date(a, 1, 4), date(a, 2, 20), "Volta às aulas",
+         "🎒 VOLTA ÀS AULAS: economize na lista de material!", "🎒 Temporada de VOLTA ÀS AULAS! Hoje tem oferta pra mochila, material e lancheira 📚"),
+        (date(a, 3, 1), date(a, 3, 8), "Dia da Mulher",
+         "💐 Especial DIA DA MULHER", "💐 Semana do DIA DA MULHER! Mimos com preço especial 💖"),
+        (date(a, 3, 9), date(a, 3, 15), "Dia do Consumidor",
+         "🛍️ SEMANA DO CONSUMIDOR: descontos especiais!", "🛍️ SEMANA DO CONSUMIDOR! As lojas soltam descontos, fica ligado 👀"),
+        (pas - timedelta(days=14), pas, "Páscoa",
+         "🐰 Especial de PÁSCOA", "🐰 Semana de PÁSCOA chegando! Oferta docinha por aqui 🍫"),
+        (_n_domingo(a, 5, 2) - timedelta(days=14), _n_domingo(a, 5, 2), "Dia das Mães",
+         "💐 Presente de DIA DAS MÃES com desconto!", "💐 DIA DAS MÃES chegando! Presente lindo sem pesar no bolso 💖"),
+        (date(a, 6, 1), date(a, 6, 12), "Dia dos Namorados",
+         "💘 Presente de DIA DOS NAMORADOS", "💘 DIA DOS NAMORADOS chegando! Separei mimos com preço bom ❤️"),
+        (date(a, 6, 13), date(a, 6, 30), "Festa Junina",
+         "🌽 Arraiá de ofertas!", "🌽 Arraiá de OFERTAS! Bom dia, sô! 🎉"),
+        (_n_domingo(a, 8, 2) - timedelta(days=14), _n_domingo(a, 8, 2), "Dia dos Pais",
+         "👔 Presente de DIA DOS PAIS com desconto!", "👔 DIA DOS PAIS chegando! Presente bom e barato aqui 💙"),
+        (date(a, 9, 8), date(a, 9, 15), "Dia do Cliente",
+         "🎉 Semana do DIA DO CLIENTE", "🎉 Semana do DIA DO CLIENTE! Muita loja com desconto 🛍️"),
+        (date(a, 9, 25), date(a, 10, 12), "Dia das Crianças",
+         "🧸 Presente de DIA DAS CRIANÇAS", "🧸 DIA DAS CRIANÇAS chegando! Brinquedo com preço bom 🎈"),
+        (date(a, 11, 1), date(a, 11, 11), "11.11",
+         "🔥 Promoção 11.11", "🔥 Esquenta 11.11! Dia de desconto gigante nas lojas 🛒"),
+    ]
+    for ini, fim, nome, post, bd in janelas:
+        if ini <= hoje <= fim:
+            return {"nome": nome, "post": post, "bom_dia": bd}
+    return None
