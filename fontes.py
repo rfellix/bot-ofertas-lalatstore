@@ -269,7 +269,7 @@ def _loja_do_link(link: str, loja: str = "") -> tuple[str, list[str]]:
     """Descobre a loja pela coluna 'loja' (opcional) ou pelo próprio link."""
     l = ((loja or "") + " " + link).lower()
     if "amazon" in l or "amzn." in l:
-        return "Amazon", ["📦 Oferta Amazon", "⏰ Preço sujeito a alteração"]
+        return "Amazon", ["📦 Oferta Amazon"]
     if "shopee" in l or "shp.ee" in l:
         return "Shopee", ["🧡 Achadinho da Shopee"]
     if "mercadoli" in l or "meli.la" in l:
@@ -347,6 +347,16 @@ class PlanilhaLala:
                 "a_partir": (l.get("a_partir_de") or "").lower() in ("sim", "s", "x", "1"),
                 "extras": extras,
             })
+            # cupom: código curto (ex.: NATAL10) vira "Use o cupom"; frase vira linha extra
+            cupom = (l.get("cupom") or "").strip()
+            if cupom:
+                if " " in cupom or len(cupom) > 25:
+                    produtos[-1]["extras"].insert(0, f"🎟️ {cupom}")
+                else:
+                    produtos[-1]["cupom"] = cupom
+            if (l.get("erro_preco") or "").lower() in ("sim", "s", "x", "1"):
+                produtos[-1]["erro_preco"] = True
+                produtos[-1]["extras"].insert(0, "🚨 Preço muito abaixo do normal, pode ser corrigido a qualquer momento!")
         self._cache = produtos
         return list(produtos)
 
