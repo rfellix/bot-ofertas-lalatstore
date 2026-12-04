@@ -168,8 +168,8 @@ def escolher_oferta(e: dict) -> dict | None:
             novas = [o for o in achadas if o["id"] not in postados and o.get("nome")]
             log.info("%s · %s · '%s': %d ofertas, %d novas", fonte.nome, cat, termo, len(achadas), len(novas))
             if novas:
-                # entre as 5 com maior desconto, sorteia uma (variedade)
-                novas.sort(key=lambda o: o.get("desconto") or 0, reverse=True)
+                # entre as 5 melhores (desconto + avaliação + vendas), sorteia uma (variedade)
+                novas.sort(key=lambda o: o.get("pontos") or o.get("desconto") or 0, reverse=True)
                 e["prox_categoria"] = (inicio + tentativa + 1) % len(cats)
                 return random.choice(novas[:5])
     # nenhuma loja trouxe oferta (API fora do ar, conta ainda não liberada...):
