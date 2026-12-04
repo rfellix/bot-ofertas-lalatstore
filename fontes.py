@@ -20,26 +20,29 @@ import httpx
 log = logging.getLogger("fontes")
 
 DESCONTO_MINIMO = int((os.getenv("DESCONTO_MINIMO") or "25"))
-NOTA_MINIMA = float((os.getenv("NOTA_MINIMA") or "4.3"))
+NOTA_MINIMA = float((os.getenv("NOTA_MINIMA") or "4.5"))
+VENDAS_MINIMAS = int((os.getenv("VENDAS_MINIMAS") or "20"))
+
+
+def pontuar(desconto, nota, vendas) -> float:
+    """Nota de 0 a ~100 para escolher a melhor oferta: desconto + avaliação + vendas."""
+    import math
+    return (desconto or 0) + max((nota or 0) - 4.0, 0) * 25 + min(math.log10((vendas or 0) + 1), 4) * 5
 
 # Palavras usadas para buscar ofertas em cada categoria (pode editar à vontade)
 CATEGORIAS = {
-    "casa": ["organizador", "jogo de cama", "jogo de panelas", "tapete", "cortina", "toalha de banho",
-             "luminária", "kit potes herméticos", "edredom", "travesseiro"],
-    "eletronicos": ["fone bluetooth", "smartwatch", "caixa de som bluetooth", "carregador turbo",
-                    "power bank", "smart tv", "echo dot", "mouse sem fio", "teclado", "câmera wifi"],
-    "celulares": ["smartphone samsung", "smartphone motorola", "iphone", "xiaomi redmi",
-                  "capinha celular", "película celular"],
-    "moda": ["vestido feminino", "tênis feminino", "tênis masculino", "bolsa feminina",
-             "conjunto feminino", "camiseta masculina", "relógio", "óculos de sol"],
-    "utilidades": ["air fryer", "aspirador de pó", "mop giratório", "garrafa térmica", "liquidificador",
-                   "panela elétrica", "cafeteira", "ferro de passar", "ventilador"],
-    "beleza": ["perfume feminino", "perfume masculino", "protetor solar", "sérum facial",
-               "kit maquiagem", "hidratante corporal", "skincare"],
-    "cabelo": ["óleo capilar", "kit shampoo condicionador", "máscara capilar", "secador de cabelo",
-               "chapinha", "escova secadora", "leave-in"],
-    "bebe": ["fralda", "lenço umedecido", "mamadeira", "carrinho de bebê", "body bebê",
-             "brinquedo bebê", "babá eletrônica"],
+    "alimentos": ["chocolate", "café em grãos", "café em cápsulas", "panetone", "azeite", "castanhas", "biscoito", "achocolatado", "cesta de natal"],
+    "brinquedos": ["brinquedo infantil", "boneca", "carrinho de controle remoto", "blocos de montar", "jogo de tabuleiro", "pelúcia", "massinha de modelar", "brinquedo educativo"],
+    "cabelo": ["óleo capilar", "kit shampoo condicionador", "máscara capilar", "secador de cabelo", "chapinha", "escova secadora", "leave-in", "babyliss"],
+    "maquiagem": ["kit maquiagem", "base líquida", "paleta de sombras", "batom", "pincel de maquiagem", "máscara de cílios", "corretivo", "pó compacto"],
+    "bebe": ["shampoo infantil", "condicionador infantil", "fralda", "lenço umedecido", "roupa de bebê", "body bebê", "kit higiene bebê", "mamadeira"],
+    "moda": ["roupa infantil", "conjunto infantil", "vestido infantil", "vestido feminino", "conjunto feminino", "camiseta masculina", "bermuda masculina", "pijama", "tênis"],
+    "eletronicos": ["fone bluetooth", "smartwatch", "caixa de som bluetooth", "carregador turbo", "power bank", "smart tv", "câmera wifi", "projetor"],
+    "celulares": ["smartphone samsung", "smartphone motorola", "xiaomi redmi", "iphone", "capinha celular", "película celular"],
+    "cozinha": ["jogo de panelas", "copos de vidro", "jogo de taças", "forno elétrico", "air fryer", "jogo de facas", "potes herméticos", "liquidificador", "garrafa térmica"],
+    "casa": ["geladeira", "fogão", "micro-ondas", "forno elétrico", "máquina de lavar", "aspirador de pó", "ventilador", "purificador de água"],
+    "informatica": ["placa mãe", "memória ram ddr4", "memória ram ddr5", "ssd", "ssd nvme", "hd externo", "pendrive", "mouse sem fio", "teclado sem fio", "teclado e mouse com fio"],
+    "gamer": ["headset gamer", "mouse gamer", "teclado mecânico gamer", "cadeira gamer", "controle ps5", "mousepad gamer", "action figure", "funko pop", "caneca geek"],
 }
 
 
@@ -101,16 +104,18 @@ class Shopee:
             nota = _num(n.get("ratingStar")) or 0
             if desconto < DESCONTO_MINIMO or not preco or not n.get("offerLink"):
                 continue
-            if nota and nota < NOTA_MINIMA:
+            vendas = int(_num(n.get("sales")) or 0)
+            if nota < NOTA_MINIMA or vendas < VENDAS_MINIMAS:
                 continue
             extras = []
-            vendas = int(_num(n.get("sales")) or 0)
             if vendas >= 100:
                 extras.append(f"🔥 Mais de {vendas:,} vendidos".replace(",", "."))
             if nota:
                 extras.append(f"⭐ Nota {nota:.1f}")
+            extras.append("🎟️ Antes de pagar, resgate os cupons da loja e de frete grátis")
             ofertas.append({
                 "id": f"shopee-{n['itemId']}",
+                "pontos": pontuar(desconto, nota, vendas),
                 "loja": "Shopee",
                 "categoria": categoria,
                 "nome": n.get("productName", "").strip(),
