@@ -2,10 +2,10 @@ name: Ofertas automáticas
 
 on:
   schedule:
-    # Horário em UTC (Brasília = UTC-3). Roda das 7h às 22h59 de Brasília, a cada 15 min.
+    # Horário em UTC (Brasília = UTC-3). Roda das 7h às 22h59 de Brasília, a cada 10 min.
     # Minutos "quebrados" para fugir do horário de pico do GitHub. Reativado em 02/12.
-    - cron: "7,22,37,52 10-23 * * *"
-    - cron: "7,22,37,52 0-1 * * *"
+    - cron: "3,13,23,33,43,53 10-23 * * *"
+    - cron: "3,13,23,33,43,53 0-1 * * *"
   workflow_dispatch:
     inputs:
       modo:
