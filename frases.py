@@ -218,6 +218,23 @@ def mensagem_bom_dia() -> str:
     return "\n\n".join(partes)
 
 
+# ------------------------------------------------------------------ peça seu produto
+PEDIDO_MENSAGENS = [
+    "🛍️ <b>NÃO ACHOU O QUE PROCURA?</b>\n\nMe conta qual produto você quer que eu procuro a melhor oferta pra você e te mando o link da loja oficial! 💖",
+    "🔎 <b>PROCURANDO ALGUMA COISA ESPECÍFICA?</b>\n\nPeça seu produto pra gente! Encontramos o melhor preço e te mandamos o link direto da loja. 😉",
+    "💬 <b>PEÇA SEU PRODUTO!</b>\n\nPresente de Natal, coisa pra casa, pro bebê, eletrônico... Fala com a gente que a gente caça a melhor oferta pra você! 🎁",
+    "✨ <b>QUER UMA OFERTA SÓ PRA VOCÊ?</b>\n\nManda o nome do produto que você está procurando e receba o link com o melhor preço que encontrarmos! 🛒",
+]
+PEDIDO_SEGURANCA = (
+    "🔒 Compra rápida e segura: o link é da loja oficial (Shopee, Amazon, Mercado Livre ou TikTok Shop) "
+    "e o pagamento e a entrega são feitos pela própria loja."
+)
+
+
+def mensagem_pedido() -> str:
+    return _escolher_sem_repetir(PEDIDO_MENSAGENS, "pedido") + "\n\n" + PEDIDO_SEGURANCA
+
+
 def mensagem_boa_noite() -> str:
     partes = [
         _escolher_sem_repetir(BOA_NOITE_ABERTURA, "bn1"),
