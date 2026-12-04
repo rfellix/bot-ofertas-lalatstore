@@ -134,6 +134,42 @@ CHAMADAS = {
         "ACHADINHO PRO BEBÊ! 🧸",
         "ECONOMIA PRA MAMÃE E CONFORTO PRO BEBÊ! 💕",
     ],
+    "alimentos": [
+        "DESPENSA CHEIA GASTANDO MENOS! 🛒",
+        "GOSTOSURA COM DESCONTO! 😋",
+        "PRA CEIA E PRO DIA A DIA! 🍫",
+        "ECONOMIA QUE DÁ ÁGUA NA BOCA! 🤤",
+    ],
+    "brinquedos": [
+        "A CRIANÇADA VAI AMAR! 🧸",
+        "PRESENTE CERTO PROS PEQUENOS! 🎁",
+        "DIVERSÃO COM PREÇO BAIXO! 🎈",
+        "BRINQUEDO BOM E BARATINHO! 🚗",
+    ],
+    "maquiagem": [
+        "MAKE LINDA GASTANDO POUCO! 💄",
+        "PRA ARRASAR NA MAKE! ✨",
+        "SUA NÉCESSAIRE VAI AGRADECER! 💋",
+        "MAQUIAGEM COM PRECINHO DE ACHADINHO! 💖",
+    ],
+    "cozinha": [
+        "ENFIM UMA COZINHA DE GENTE GRANDE! 🍳",
+        "COZINHA EQUIPADA E BOLSO FELIZ! 🥘",
+        "ESSE VAI FACILITAR SUA COZINHA! 🙌",
+        "UTENSÍLIO BOM COM PREÇO MELHOR! 🍽️",
+    ],
+    "informatica": [
+        "UPGRADE NO PC COM DESCONTO! 💻",
+        "SEU COMPUTADOR MAIS RÁPIDO GASTANDO POUCO! ⚡",
+        "PEÇA BOA PRO SEU SETUP! 🖥️",
+        "ACHADINHO DE INFORMÁTICA! 🖱️",
+    ],
+    "gamer": [
+        "SETUP GAMER NO PRECINHO! 🎮",
+        "PRA QUEM É GAMER DE VERDADE! 🕹️",
+        "ACHADINHO GEEK PRA SUA COLEÇÃO! 🤓",
+        "LEVEL UP NO DESCONTO! 🎮🔥",
+    ],
     "geral": [
         "OLHA ESSE PRECINHO! 😱",
         "CORRE QUE ESSE VAI ESGOTAR! 🏃‍♀️",
