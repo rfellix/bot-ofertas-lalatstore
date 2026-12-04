@@ -43,6 +43,7 @@ CATEGORIAS = {
     "casa": ["geladeira", "fogão", "micro-ondas", "forno elétrico", "máquina de lavar", "aspirador de pó", "ventilador", "purificador de água"],
     "informatica": ["placa mãe", "memória ram ddr4", "memória ram ddr5", "ssd", "ssd nvme", "hd externo", "pendrive", "mouse sem fio", "teclado sem fio", "teclado e mouse com fio"],
     "gamer": ["headset gamer", "mouse gamer", "teclado mecânico gamer", "cadeira gamer", "controle ps5", "mousepad gamer", "action figure", "funko pop", "caneca geek"],
+    "ferramentas": ["parafusadeira", "furadeira", "kit ferramentas", "jogo de chaves", "esmerilhadeira", "serra tico-tico", "trena a laser", "caixa de ferramentas", "lavadora de alta pressão"],
 }
 
 
