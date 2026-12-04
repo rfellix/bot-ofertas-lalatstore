@@ -20,6 +20,7 @@ import os
 import random
 import sys
 from datetime import datetime, timedelta
+from urllib.parse import quote
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -41,6 +42,10 @@ INTERVALO = int((os.getenv("INTERVALO_MINUTOS") or "30"))
 LALA_A_CADA = int((os.getenv("LALA_A_CADA") or "5"))  # 1 produto da Lala a cada N posts
 NAO_REPETIR_DIAS = int((os.getenv("NAO_REPETIR_DIAS") or "7"))
 SIMULAR = (os.getenv("SIMULAR") or "") == "1"
+# "Peça seu produto": horários (Brasília) e WhatsApp que recebe os pedidos
+PEDIDO_HORAS = [int(h) for h in (os.getenv("PEDIDO_HORAS") or "11,15,19").split(",") if h.strip()]
+PEDIDO_WHATSAPP = re.sub(r"\D", "", os.getenv("PEDIDO_WHATSAPP") or "5511954577910")
+PEDIDO_TEXTO = "Olá! Vim da página de ofertas da Lala T Store e quero pedir um produto: "
 # Chat privado que recebe a cópia de cada post no formato do WhatsApp (opcional)
 WHATSAPP_CHAT_ID = (os.getenv("WHATSAPP_CHAT_ID") or "").strip()
 
@@ -197,6 +202,21 @@ def acao_oferta(e: dict, agora: datetime) -> bool:
     return True
 
 
+def acao_pedido(e: dict, agora: datetime):
+    """Mensagem convidando o cliente a pedir um produto pelo WhatsApp."""
+    link = f"https://wa.me/{PEDIDO_WHATSAPP}?text={quote(PEDIDO_TEXTO)}"
+    base = frases.mensagem_pedido()
+    telegram(
+        "sendMessage", chat_id=CANAL, parse_mode="HTML", disable_web_page_preview="true",
+        text=base + f'\n\n👉 <a href="{link}">Peça pelo WhatsApp</a>',
+        reply_markup=json.dumps({"inline_keyboard": [[{"text": "🛍️ Pedir meu produto", "url": link}]]}),
+    )
+    copia_whatsapp(base + f"\n\n👉 Peça aqui: {link}")
+    e["ultimo_pedido"] = agora.strftime("%Y-%m-%d-%H")
+    e["ultimo_post"] = agora.isoformat()
+    log.info("🛍️ Mensagem 'peça seu produto' enviada")
+
+
 def modo_automatico(e: dict, agora: datetime):
     hoje = agora.date().isoformat()
     hora = agora.hour
@@ -227,6 +247,9 @@ def modo_automatico(e: dict, agora: datetime):
         if passou < INTERVALO - 3:  # tolerância para o atraso do agendador
             log.info("Último post há %.0f min (intervalo %d). Aguardando.", passou, INTERVALO)
             return
+    if hora in PEDIDO_HORAS and e.get("ultimo_pedido") != agora.strftime("%Y-%m-%d-%H"):
+        acao_pedido(e, agora)
+        return
     acao_oferta(e, agora)
 
 
@@ -245,6 +268,8 @@ def main():
         modo_automatico(e, agora)  # bom dia/boa noite sempre; ofertas só se houver loja/planilha
     elif modo == "oferta":
         acao_oferta(e, agora)
+    elif modo == "pedido":
+        acao_pedido(e, agora)
     elif modo == "bomdia":
         enviar_texto(frases.mensagem_bom_dia())
         e["bom_dia"] = agora.date().isoformat()
