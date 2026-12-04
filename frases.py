@@ -170,6 +170,12 @@ CHAMADAS = {
         "ACHADINHO GEEK PRA SUA COLEÇÃO! 🤓",
         "LEVEL UP NO DESCONTO! 🎮🔥",
     ],
+    "ferramentas": [
+        "FERRAMENTA BOA COM PREÇO DE OFERTA! 🛠️",
+        "PRA QUEM GOSTA DE FAZER SOZINHO! 🔧",
+        "SUA CAIXA DE FERRAMENTAS MERECE! 🧰",
+        "OBRA E CONSERTO GASTANDO MENOS! 🔨",
+    ],
     "geral": [
         "OLHA ESSE PRECINHO! 😱",
         "CORRE QUE ESSE VAI ESGOTAR! 🏃‍♀️",
