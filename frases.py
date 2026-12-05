@@ -237,6 +237,18 @@ PEDIDO_SEGURANCA = (
 )
 
 
+CUPONS_MENSAGENS = [
+    "🎟️ <b>CUPONS DO DIA!</b>\n\nAntes de comprar, pega o seu cupom: tem desconto extra e frete grátis esperando por você! 🤑",
+    "💸 <b>ECONOMIA EXTRA!</b>\n\nOs cupons de hoje já estão liberados na Shopee, na Amazon e no Mercado Livre. Resgata antes que acabem! 🏃‍♀️",
+    "🔥 <b>CUPOM É DINHEIRO NO BOLSO!</b>\n\nSeparamos as páginas de cupons das lojas pra você não pagar mais caro. 😉",
+    "🎁 <b>RESGATE SEUS CUPONS!</b>\n\nCupom de desconto e de frete grátis todo dia. É só tocar na loja e salvar! ✨",
+]
+
+
+def mensagem_cupons() -> str:
+    return _escolher_sem_repetir(CUPONS_MENSAGENS, "cupons")
+
+
 def mensagem_pedido() -> str:
     return _escolher_sem_repetir(PEDIDO_MENSAGENS, "pedido") + "\n\n" + PEDIDO_SEGURANCA
 
