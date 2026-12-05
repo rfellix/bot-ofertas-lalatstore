@@ -22,6 +22,8 @@ log = logging.getLogger("fontes")
 DESCONTO_MINIMO = int((os.getenv("DESCONTO_MINIMO") or "25"))
 NOTA_MINIMA = float((os.getenv("NOTA_MINIMA") or "4.5"))
 VENDAS_MINIMAS = int((os.getenv("VENDAS_MINIMAS") or "20"))
+# Comissão: quanto mais alta, mais o produto é preferido (peso por ponto percentual)
+PESO_COMISSAO = float((os.getenv("PESO_COMISSAO") or "2"))
 
 
 def pontuar(desconto, nota, vendas) -> float:
@@ -90,14 +92,24 @@ class Shopee:
             raise RuntimeError(f"Shopee: {dados['errors']}")
         return dados["data"]
 
+    _com_comissao = True  # se a API recusar os campos de comissão, volta para a busca simples
+
+    def _nodes(self, termo_seguro: str) -> list:
+        base = "itemId productName price priceMin priceMax priceDiscountRate imageUrl offerLink shopName sales ratingStar"
+        if Shopee._com_comissao:
+            try:
+                q = ('{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 40)'
+                     "{nodes{%s commissionRate}}}" % (termo_seguro, base))
+                return self._chamar(q)["productOfferV2"]["nodes"] or []
+            except Exception as ex:
+                log.warning("Shopee: busca com comissão falhou (%s); usando a busca simples", ex)
+                Shopee._com_comissao = False
+        q = '{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 30){nodes{%s}}}' % (termo_seguro, base)
+        return self._chamar(q)["productOfferV2"]["nodes"] or []
+
     def buscar(self, categoria: str, termo: str) -> list[dict]:
         termo_seguro = termo.replace('"', "")
-        query = (
-            '{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 30)'
-            "{nodes{itemId productName price priceMin priceMax priceDiscountRate "
-            "imageUrl offerLink shopName sales ratingStar}}}" % termo_seguro
-        )
-        nodes = self._chamar(query)["productOfferV2"]["nodes"] or []
+        nodes = self._nodes(termo_seguro)
         ofertas = []
         for n in nodes:
             taxa = _num(n.get("priceDiscountRate")) or 0
@@ -115,9 +127,12 @@ class Shopee:
             if nota:
                 extras.append(f"⭐ Nota {nota:.1f}")
             extras.append("🎟️ Antes de pagar, resgate os cupons da loja e de frete grátis")
+            com = _num(n.get("commissionRate")) or 0
+            comissao = round(com * 100 if com < 1 else com, 1)  # em %
             ofertas.append({
                 "id": f"shopee-{n['itemId']}",
-                "pontos": pontuar(desconto, nota, vendas),
+                "pontos": pontuar(desconto, nota, vendas) + comissao * PESO_COMISSAO,
+                "comissao": comissao,
                 "loja": "Shopee",
                 "categoria": categoria,
                 "nome": n.get("productName", "").strip(),
