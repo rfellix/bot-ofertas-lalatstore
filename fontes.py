@@ -234,6 +234,7 @@ class MercadoLivre:
         self.params_afiliado = ((os.getenv("ML_AFILIADO_PARAMS") or "").strip() or ML_PARAMS_PADRAO).lstrip("?&")
         self._token, self._expira = None, 0
         self._busca_bloqueada = False
+        self._sem_acesso = False
 
     @property
     def ativa(self):
@@ -330,6 +331,8 @@ class MercadoLivre:
         return out
 
     def buscar(self, categoria: str, termo: str) -> list[dict]:
+        if self._sem_acesso:
+            return []
         if not self._busca_bloqueada:
             try:
                 return self._busca_palavra(categoria, termo)
@@ -338,7 +341,15 @@ class MercadoLivre:
                     raise
                 log.info("ML: busca por palavra recusada (%s); usando os mais vendidos", ex.response.status_code)
                 self._busca_bloqueada = True
-        return self._busca_mais_vendidos(categoria, termo)
+        try:
+            return self._busca_mais_vendidos(categoria, termo)
+        except httpx.HTTPStatusError as ex:
+            if ex.response.status_code not in (401, 403):
+                raise
+            # O ML ainda não liberou a busca para este app: não tenta de novo nesta execução
+            log.info("ML: API sem acesso às buscas (%s); ofertas do ML só pela planilha", ex.response.status_code)
+            self._sem_acesso = True
+            return []
 
 
 # ================================================ PLANILHA LALA T STORE
