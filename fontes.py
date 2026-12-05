@@ -24,6 +24,8 @@ NOTA_MINIMA = float((os.getenv("NOTA_MINIMA") or "4.5"))
 VENDAS_MINIMAS = int((os.getenv("VENDAS_MINIMAS") or "20"))
 # Comissão: quanto mais alta, mais o produto é preferido (peso por ponto percentual)
 PESO_COMISSAO = float((os.getenv("PESO_COMISSAO") or "2"))
+# Página de cupons da Shopee (vira link de afiliado e aparece nos posts da Shopee)
+CUPONS_SHOPEE_URL = os.getenv("CUPONS_SHOPEE") or "https://shopee.com.br/user/voucher-wallet"
 
 
 def pontuar(desconto, nota, vendas) -> float:
@@ -107,6 +109,17 @@ class Shopee:
         q = '{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 30){nodes{%s}}}' % (termo_seguro, base)
         return self._chamar(q)["productOfferV2"]["nodes"] or []
 
+    _cupons = None  # link de afiliado da página de cupons (gerado 1 vez por execução)
+
+    def link_cupons(self) -> str | None:
+        if Shopee._cupons is None:
+            try:
+                Shopee._cupons = self.link_afiliado(CUPONS_SHOPEE_URL) or ""
+            except Exception as ex:
+                log.warning("Shopee: não consegui gerar o link dos cupons (%s)", str(ex)[:80])
+                Shopee._cupons = ""
+        return Shopee._cupons or None
+
     def link_afiliado(self, url: str) -> str | None:
         """Transforma qualquer link da Shopee em link de afiliado (shope.ee)."""
         q = 'mutation{generateShortLink(input:{originUrl:"%s",subIds:["cupons"]}){shortLink}}' % url.replace('"', "")
@@ -131,7 +144,11 @@ class Shopee:
                 extras.append(f"🔥 Mais de {vendas:,} vendidos".replace(",", "."))
             if nota:
                 extras.append(f"⭐ Nota {nota:.1f}")
-            extras.append("🎟️ Antes de pagar, resgate os cupons da loja e de frete grátis")
+            link_cupons = self.link_cupons()
+            if link_cupons:
+                extras.append(f"🎟️ Pegue seus cupons aqui: {link_cupons}")
+            else:
+                extras.append("🎟️ Antes de pagar, resgate os cupons da loja e de frete grátis")
             com = _num(n.get("commissionRate")) or 0
             comissao = round(com * 100 if com < 1 else com, 1)  # em %
             ofertas.append({
