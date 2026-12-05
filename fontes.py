@@ -107,6 +107,11 @@ class Shopee:
         q = '{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 30){nodes{%s}}}' % (termo_seguro, base)
         return self._chamar(q)["productOfferV2"]["nodes"] or []
 
+    def link_afiliado(self, url: str) -> str | None:
+        """Transforma qualquer link da Shopee em link de afiliado (shope.ee)."""
+        q = 'mutation{generateShortLink(input:{originUrl:"%s",subIds:["cupons"]}){shortLink}}' % url.replace('"', "")
+        return (self._chamar(q).get("generateShortLink") or {}).get("shortLink")
+
     def buscar(self, categoria: str, termo: str) -> list[dict]:
         termo_seguro = termo.replace('"', "")
         nodes = self._nodes(termo_seguro)
