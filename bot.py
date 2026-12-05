@@ -158,10 +158,12 @@ def montar_post(o: dict, estilo: str = "telegram") -> str:
             info.append(f"🎟️ Use o cupom: {b(esc(codigo))}" if not tg else f"🎟️ Use o cupom: <code>{esc(codigo)}</code>")
         if link_cupom:
             info.append(f"👉 Resgate o cupom aqui: {esc(link_cupom.group(0))}")
+    # o link de compra vem ANTES do cupom/extras: no WhatsApp a prévia (foto)
+    # é sempre do primeiro link da mensagem
+    blocos.append(f"🛒 Compre aqui: {esc(o['link'])}")
+
     if info:
         blocos.append("\n".join(info))
-
-    blocos.append(f"🛒 Compre aqui: {esc(o['link'])}")
 
     final = []
     if CFG.get("rodape"):
