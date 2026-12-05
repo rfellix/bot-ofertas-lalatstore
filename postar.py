@@ -52,6 +52,11 @@ PEDIDO_HORAS = [int(h) for h in (os.getenv("PEDIDO_HORAS") or "11,15,19").split(
 PEDIDO_WHATSAPP = re.sub(r"\D", "", os.getenv("PEDIDO_WHATSAPP") or "5511954577910")
 PEDIDO_TEXTO = "Olá! Vim da página de ofertas da Lala T Store e quero pedir um produto: "
 PEDIDO_LINK_CURTO = f"https://wa.me/{PEDIDO_WHATSAPP}"
+# "Cupons do dia": horários (Brasília) da mensagem com os links de cupons de cada loja
+CUPONS_HORAS = [int(h) for h in (os.getenv("CUPONS_HORAS") or "10,17,21").split(",") if h.strip()]
+CUPONS_AMAZON = os.getenv("CUPONS_AMAZON") or "https://www.amazon.com.br/coupons?tag=promodamao-20"
+CUPONS_ML = os.getenv("CUPONS_ML") or "https://www.mercadolivre.com.br/cupons?matt_word=promodamao&matt_tool=78683444"
+CUPONS_SHOPEE = os.getenv("CUPONS_SHOPEE") or "https://shopee.com.br/"  # troque pela página de cupons da Shopee
 # Chat privado que recebe a cópia de cada post no formato do WhatsApp (opcional)
 WHATSAPP_CHAT_ID = (os.getenv("WHATSAPP_CHAT_ID") or "").strip()
 
@@ -227,6 +232,32 @@ def acao_pedido(e: dict, agora: datetime):
     log.info("🛍️ Mensagem 'peça seu produto' enviada")
 
 
+def acao_cupons(e: dict, agora: datetime):
+    """Mensagem com os links das páginas de cupons de cada loja (com os links de afiliado)."""
+    shopee = CUPONS_SHOPEE
+    try:  # transforma o link da Shopee em link de afiliado (shope.ee/...)
+        sh = Shopee()
+        if sh.ativa:
+            shopee = sh.link_afiliado(CUPONS_SHOPEE) or CUPONS_SHOPEE
+    except Exception as ex:
+        log.warning("Link de afiliado da página de cupons da Shopee falhou: %s", ex)
+    texto = frases.mensagem_cupons()
+    botoes = [
+        [{"text": "🧡 Cupons e ofertas Shopee", "url": shopee}],
+        [{"text": "📦 Cupons Amazon", "url": CUPONS_AMAZON}],
+        [{"text": "💛 Cupons Mercado Livre", "url": CUPONS_ML}],
+    ]
+    telegram(
+        "sendMessage", chat_id=CANAL, parse_mode="HTML", disable_web_page_preview="true",
+        text=texto + "\n\n👇 Toque na loja e resgate antes de comprar:",
+        reply_markup=json.dumps({"inline_keyboard": botoes}),
+    )
+    copia_whatsapp(texto + f"\n\n🧡 Shopee: {shopee}\n📦 Amazon: {CUPONS_AMAZON}\n💛 Mercado Livre: {CUPONS_ML}")
+    e["ultimo_cupons"] = agora.strftime("%Y-%m-%d-%H")
+    e["ultimo_post"] = agora.isoformat()
+    log.info("🎟️ Mensagem de cupons enviada")
+
+
 def modo_automatico(e: dict, agora: datetime) -> bool:
     """Faz o que o horário mandar. Devolve True se publicou uma oferta/pedido
     (aí a execução pode esperar o intervalo e postar de novo)."""
@@ -260,6 +291,9 @@ def modo_automatico(e: dict, agora: datetime) -> bool:
         if passou < INTERVALO - 1.5:  # pequena tolerância
             log.info("Último post há %.0f min (intervalo %d). Aguardando.", passou, INTERVALO)
             return False
+    if hora in CUPONS_HORAS and e.get("ultimo_cupons") != agora.strftime("%Y-%m-%d-%H"):
+        acao_cupons(e, agora)
+        return True
     if hora in PEDIDO_HORAS and e.get("ultimo_pedido") != agora.strftime("%Y-%m-%d-%H"):
         acao_pedido(e, agora)
         return True
@@ -298,6 +332,8 @@ def main():
         acao_oferta(e, agora)
     elif modo == "pedido":
         acao_pedido(e, agora)
+    elif modo == "cupons":
+        acao_cupons(e, agora)
     elif modo == "bomdia":
         enviar_texto(frases.mensagem_bom_dia())
         e["bom_dia"] = agora.date().isoformat()
