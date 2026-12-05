@@ -56,7 +56,7 @@ PEDIDO_LINK_CURTO = f"https://wa.me/{PEDIDO_WHATSAPP}"
 CUPONS_HORAS = [int(h) for h in (os.getenv("CUPONS_HORAS") or "10,17,21").split(",") if h.strip()]
 CUPONS_AMAZON = os.getenv("CUPONS_AMAZON") or "https://www.amazon.com.br/coupons?tag=promodamao-20"
 CUPONS_ML = os.getenv("CUPONS_ML") or "https://www.mercadolivre.com.br/cupons?matt_word=promodamao&matt_tool=78683444"
-CUPONS_SHOPEE = os.getenv("CUPONS_SHOPEE") or "https://shopee.com.br/"  # troque pela página de cupons da Shopee
+CUPONS_SHOPEE = os.getenv("CUPONS_SHOPEE") or "https://shopee.com.br/user/voucher-wallet"
 # Chat privado que recebe a cópia de cada post no formato do WhatsApp (opcional)
 WHATSAPP_CHAT_ID = (os.getenv("WHATSAPP_CHAT_ID") or "").strip()
 
@@ -238,12 +238,12 @@ def acao_cupons(e: dict, agora: datetime):
     try:  # transforma o link da Shopee em link de afiliado (shope.ee/...)
         sh = Shopee()
         if sh.ativa:
-            shopee = sh.link_afiliado(CUPONS_SHOPEE) or CUPONS_SHOPEE
+            shopee = sh.link_cupons() or CUPONS_SHOPEE
     except Exception as ex:
         log.warning("Link de afiliado da página de cupons da Shopee falhou: %s", ex)
     texto = frases.mensagem_cupons()
     botoes = [
-        [{"text": "🧡 Cupons e ofertas Shopee", "url": shopee}],
+        [{"text": "🧡 Cupons Shopee", "url": shopee}],
         [{"text": "📦 Cupons Amazon", "url": CUPONS_AMAZON}],
         [{"text": "💛 Cupons Mercado Livre", "url": CUPONS_ML}],
     ]
