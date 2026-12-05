@@ -206,6 +206,15 @@ class Amazon:
 ML_PARAMS_PADRAO = "matt_word=promodamao&matt_tool=78683444"
 
 
+# Categorias do bot -> categorias do Mercado Livre (para a lista de mais vendidos)
+CATEGORIAS_ML = {
+    "alimentos": "MLB1403", "brinquedos": "MLB1132", "cabelo": "MLB1246", "maquiagem": "MLB1246",
+    "bebe": "MLB1384", "moda": "MLB1430", "eletronicos": "MLB1000", "celulares": "MLB1051",
+    "cozinha": "MLB1574", "casa": "MLB5726", "informatica": "MLB1648", "gamer": "MLB1144",
+    "ferramentas": "MLB263532",
+}
+
+
 class MercadoLivre:
     """
     Busca ofertas no Mercado Livre pela API oficial (developers.mercadolivre.com.br)
@@ -293,10 +302,9 @@ class MercadoLivre:
         return out
 
     def _busca_mais_vendidos(self, categoria, termo):
-        cats = self._get("/sites/MLB/domain_discovery/search", q=termo, limit=1)
-        if not cats:
+        cat_id = CATEGORIAS_ML.get(categoria)
+        if not cat_id:
             return []
-        cat_id = cats[0].get("category_id")
         conteudo = (self._get(f"/highlights/MLB/category/{cat_id}") or {}).get("content", [])
         out = []
         for c in conteudo[:20]:
@@ -315,7 +323,7 @@ class MercadoLivre:
                                      bb.get("original_price"), pr.get("permalink"), foto,
                                      (bb.get("shipping") or {}).get("free_shipping"))
             except Exception as ex:
-                log.debug("ML: pulei %s (%s)", c.get("id"), ex)
+                log.info("ML: pulei %s (%s)", c.get("id"), str(ex).split(" for url")[0])
                 continue
             if o:
                 out.append(o)
