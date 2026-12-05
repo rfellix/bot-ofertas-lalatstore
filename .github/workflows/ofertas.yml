@@ -13,7 +13,7 @@ on:
         description: "O que fazer agora"
         type: choice
         default: teste
-        options: [teste, oferta, pedido, bomdia, boanoite, auto, ml]
+        options: [teste, oferta, pedido, bomdia, boanoite, auto, ml, comissao]
 
 permissions:
   contents: write
