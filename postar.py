@@ -304,6 +304,19 @@ def main():
     elif modo == "boanoite":
         enviar_texto(frases.mensagem_boa_noite())
         e["boa_noite"] = agora.date().isoformat()
+    elif modo == "comissao":
+        # diagnóstico: mostra no log a comissão da Shopee, sem postar nada
+        sh = Shopee()
+        for cat in ("pets", "bebe", "eletronicos", "casa"):
+            termo = CATEGORIAS[cat][0]
+            try:
+                achadas = sorted(sh.buscar(cat, termo), key=lambda o: o.get("pontos") or 0, reverse=True)
+                log.info("Shopee · %s · '%s': %d ofertas (comissão ligada: %s)", cat, termo, len(achadas), Shopee._com_comissao)
+                for o in achadas[:5]:
+                    log.info("   comissão %s%% | %s%% OFF | R$ %s | %s", o.get("comissao"), o["desconto"], o["preco_por"], o["nome"][:45])
+            except Exception as ex:
+                log.warning("Shopee falhou em '%s': %s", termo, ex)
+        return
     elif modo == "ml":
         # diagnóstico: mostra no log o que o Mercado Livre devolve, sem postar nada
         ml = MercadoLivre()
