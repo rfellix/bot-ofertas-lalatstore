@@ -201,20 +201,30 @@ class Amazon:
 
 
 # ======================================================== MERCADO LIVRE
+# Parâmetros do link de afiliado (os mesmos do "Link completo" do Gerador de links).
+# Não são senha: aparecem em todo link de afiliado que você compartilha.
+ML_PARAMS_PADRAO = "matt_word=promodamao&matt_tool=78683444"
+
+
 class MercadoLivre:
     """
-    Busca no Mercado Livre (developers.mercadolivre.com.br).
-    Só posta se ML_AFILIADO_PARAMS estiver configurado (os parâmetros do seu link
-    de afiliado), para nunca publicar link sem a sua comissão.
+    Busca ofertas no Mercado Livre pela API oficial (developers.mercadolivre.com.br)
+    e monta o link com os seus parâmetros de afiliado (matt_word/matt_tool).
+
+    1º tenta a busca por palavra (/sites/MLB/search).
+    Se a API recusar (o ML restringiu a busca para alguns apps), usa os
+    "mais vendidos" da categoria (/highlights) e confere preço e desconto de cada um.
     """
 
     nome = "Mercado Livre"
+    API = "https://api.mercadolibre.com"
 
     def __init__(self):
         self.client_id = (os.getenv("ML_CLIENT_ID") or "").strip()
         self.secret = (os.getenv("ML_CLIENT_SECRET") or "").strip()
-        self.params_afiliado = (os.getenv("ML_AFILIADO_PARAMS") or "").strip().lstrip("?&")
+        self.params_afiliado = ((os.getenv("ML_AFILIADO_PARAMS") or "").strip() or ML_PARAMS_PADRAO).lstrip("?&")
         self._token, self._expira = None, 0
+        self._busca_bloqueada = False
 
     @property
     def ativa(self):
@@ -224,7 +234,7 @@ class MercadoLivre:
         if self._token and time.time() < self._expira:
             return self._token
         r = httpx.post(
-            "https://api.mercadolibre.com/oauth/token",
+            f"{self.API}/oauth/token",
             data={"grant_type": "client_credentials", "client_id": self.client_id, "client_secret": self.secret},
             timeout=20,
         )
@@ -233,41 +243,94 @@ class MercadoLivre:
         self._token, self._expira = d["access_token"], time.time() + int(d.get("expires_in", 21600)) - 300
         return self._token
 
-    def buscar(self, categoria: str, termo: str) -> list[dict]:
+    def _get(self, caminho: str, **params):
         r = httpx.get(
-            "https://api.mercadolibre.com/sites/MLB/search",
-            params={"q": termo, "limit": 50},
+            f"{self.API}{caminho}", params=params or None, timeout=20,
             headers={"Authorization": f"Bearer {self._token_valido()}"},
-            timeout=20,
         )
         r.raise_for_status()
-        ofertas = []
-        for it in r.json().get("results", []):
-            preco, original = _num(it.get("price")), _num(it.get("original_price"))
-            if not preco or not original or original <= preco:
+        return r.json()
+
+    def _link(self, permalink: str) -> str:
+        link = (permalink or "").split("#")[0]
+        return link + ("&" if "?" in link else "?") + self.params_afiliado
+
+    def _oferta(self, categoria, id_, nome, preco, original, permalink, foto, frete=False):
+        preco, original = _num(preco), _num(original)
+        if not preco or not original or original <= preco or not permalink:
+            return None
+        desconto = round((1 - preco / original) * 100)
+        if desconto < DESCONTO_MINIMO:
+            return None
+        extras = []
+        if frete:
+            extras.append("🚚 Frete grátis")
+        extras.append("🎟️ Confira os cupons na página do produto antes de pagar")
+        foto = (foto or "").replace("http://", "https://").replace("-I.jpg", "-O.jpg")
+        return {
+            "id": f"ml-{id_}",
+            "pontos": pontuar(desconto, 4.6, 100),
+            "loja": "Mercado Livre",
+            "categoria": categoria,
+            "nome": (nome or "").strip(),
+            "preco_por": preco,
+            "preco_de": original,
+            "desconto": desconto,
+            "link": self._link(permalink),
+            "foto": foto or None,
+            "extras": extras,
+        }
+
+    def _busca_palavra(self, categoria, termo):
+        d = self._get("/sites/MLB/search", q=termo, limit=50)
+        out = []
+        for it in d.get("results", []):
+            o = self._oferta(categoria, it.get("id"), it.get("title"), it.get("price"), it.get("original_price"),
+                             it.get("permalink"), it.get("thumbnail"),
+                             (it.get("shipping") or {}).get("free_shipping"))
+            if o:
+                out.append(o)
+        return out
+
+    def _busca_mais_vendidos(self, categoria, termo):
+        cats = self._get("/sites/MLB/domain_discovery/search", q=termo, limit=1)
+        if not cats:
+            return []
+        cat_id = cats[0].get("category_id")
+        conteudo = (self._get(f"/highlights/MLB/category/{cat_id}") or {}).get("content", [])
+        out = []
+        for c in conteudo[:20]:
+            try:
+                if c.get("type") == "ITEM":
+                    it = self._get(f"/items/{c['id']}")
+                    o = self._oferta(categoria, it.get("id"), it.get("title"), it.get("price"),
+                                     it.get("original_price"), it.get("permalink"),
+                                     ((it.get("pictures") or [{}])[0]).get("secure_url") or it.get("thumbnail"),
+                                     (it.get("shipping") or {}).get("free_shipping"))
+                else:  # PRODUCT / USER_PRODUCT (página de catálogo)
+                    pr = self._get(f"/products/{c['id']}")
+                    bb = pr.get("buy_box_winner") or {}
+                    foto = ((pr.get("pictures") or [{}])[0]).get("url")
+                    o = self._oferta(categoria, c["id"], pr.get("name"), bb.get("price"),
+                                     bb.get("original_price"), pr.get("permalink"), foto,
+                                     (bb.get("shipping") or {}).get("free_shipping"))
+            except Exception as ex:
+                log.debug("ML: pulei %s (%s)", c.get("id"), ex)
                 continue
-            desconto = round((1 - preco / original) * 100)
-            if desconto < DESCONTO_MINIMO:
-                continue
-            link = it.get("permalink", "")
-            link += ("&" if "?" in link else "?") + self.params_afiliado
-            foto = (it.get("thumbnail") or "").replace("-I.jpg", "-O.jpg").replace("http://", "https://")
-            extras = []
-            if (it.get("shipping") or {}).get("free_shipping"):
-                extras.append("🚚 Frete grátis")
-            ofertas.append({
-                "id": f"ml-{it['id']}",
-                "loja": "Mercado Livre",
-                "categoria": categoria,
-                "nome": it.get("title", "").strip(),
-                "preco_por": preco,
-                "preco_de": original,
-                "desconto": desconto,
-                "link": link,
-                "foto": foto or None,
-                "extras": extras,
-            })
-        return ofertas
+            if o:
+                out.append(o)
+        return out
+
+    def buscar(self, categoria: str, termo: str) -> list[dict]:
+        if not self._busca_bloqueada:
+            try:
+                return self._busca_palavra(categoria, termo)
+            except httpx.HTTPStatusError as ex:
+                if ex.response.status_code not in (401, 403):
+                    raise
+                log.info("ML: busca por palavra recusada (%s); usando os mais vendidos", ex.response.status_code)
+                self._busca_bloqueada = True
+        return self._busca_mais_vendidos(categoria, termo)
 
 
 # ================================================ PLANILHA LALA T STORE

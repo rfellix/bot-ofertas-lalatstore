@@ -1,5 +1,5 @@
 """
-Postagem automática (roda no GitHub Actions a cada 30 min, de graça).
+Postagem automática (roda no GitHub Actions a cada 15 min e posta de 7 em 7 min, de graça).
 
 A cada execução decide sozinho, pelo horário de Brasília:
   - 8h (primeira execução do dia) -> mensagem de BOM DIA
@@ -19,6 +19,7 @@ import re
 import os
 import random
 import sys
+import time
 from datetime import datetime, timedelta
 from urllib.parse import quote
 from pathlib import Path
@@ -38,7 +39,11 @@ TOKEN = (os.getenv("BOT_TOKEN") or "").strip()
 CANAL = (os.getenv("CANAL_ID") or "").strip()
 HORA_INICIO = int((os.getenv("HORA_INICIO") or "8"))
 HORA_FIM = int((os.getenv("HORA_FIM") or "22"))
-INTERVALO = int((os.getenv("INTERVALO_MINUTOS") or "30"))
+INTERVALO = int((os.getenv("INTERVALO_MINUTOS") or "7"))
+# Quantas postagens cada execução do GitHub faz (espera INTERVALO entre elas).
+# O agendador do GitHub não roda de 7 em 7 min com precisão, então cada execução
+# posta, espera e posta de novo.
+POSTS_POR_EXECUCAO = int((os.getenv("POSTS_POR_EXECUCAO") or "2"))
 LALA_A_CADA = int((os.getenv("LALA_A_CADA") or "5"))  # 1 produto da Lala a cada N posts
 NAO_REPETIR_DIAS = int((os.getenv("NAO_REPETIR_DIAS") or "7"))
 SIMULAR = (os.getenv("SIMULAR") or "") == "1"
@@ -46,6 +51,7 @@ SIMULAR = (os.getenv("SIMULAR") or "") == "1"
 PEDIDO_HORAS = [int(h) for h in (os.getenv("PEDIDO_HORAS") or "11,15,19").split(",") if h.strip()]
 PEDIDO_WHATSAPP = re.sub(r"\D", "", os.getenv("PEDIDO_WHATSAPP") or "5511954577910")
 PEDIDO_TEXTO = "Olá! Vim da página de ofertas da Lala T Store e quero pedir um produto: "
+PEDIDO_LINK_CURTO = f"https://wa.me/{PEDIDO_WHATSAPP}"
 # Chat privado que recebe a cópia de cada post no formato do WhatsApp (opcional)
 WHATSAPP_CHAT_ID = (os.getenv("WHATSAPP_CHAT_ID") or "").strip()
 
@@ -164,6 +170,8 @@ def escolher_oferta(e: dict) -> dict | None:
         cat = cats[(inicio + tentativa) % len(cats)]
         termo = random.choice(CATEGORIAS[cat])
         random.shuffle(fontes)
+        # Shopee costuma ter mais ofertas boas: fica na frente na maioria das vezes
+        fontes.sort(key=lambda f: 0 if (f.nome == "Shopee" and random.random() < 0.6) else 1)
         for fonte in fontes:
             try:
                 achadas = fonte.buscar(cat, termo)
@@ -203,21 +211,25 @@ def acao_oferta(e: dict, agora: datetime) -> bool:
 
 
 def acao_pedido(e: dict, agora: datetime):
-    """Mensagem convidando o cliente a pedir um produto pelo WhatsApp."""
-    link = f"https://wa.me/{PEDIDO_WHATSAPP}?text={quote(PEDIDO_TEXTO)}"
+    """Mensagem convidando o cliente a pedir um produto pelo WhatsApp.
+    O botão leva a mensagem pronta (o link grande fica escondido no botão);
+    no texto aparece só o link curto."""
+    link_botao = f"https://wa.me/{PEDIDO_WHATSAPP}?text={quote(PEDIDO_TEXTO)}"
     base = frases.mensagem_pedido()
     telegram(
         "sendMessage", chat_id=CANAL, parse_mode="HTML", disable_web_page_preview="true",
-        text=base + f'\n\n👉 <a href="{link}">Peça pelo WhatsApp</a>',
-        reply_markup=json.dumps({"inline_keyboard": [[{"text": "🛍️ Pedir meu produto", "url": link}]]}),
+        text=base + '\n\n👉 Toque no botão abaixo e peça pelo WhatsApp!',
+        reply_markup=json.dumps({"inline_keyboard": [[{"text": "🛍️ Pedir meu produto", "url": link_botao}]]}),
     )
-    copia_whatsapp(base + f"\n\n👉 Peça aqui: {link}")
+    copia_whatsapp(base + f"\n\n👉 Peça aqui: {PEDIDO_LINK_CURTO}\n(diga que veio da Lala T Store 😉)")
     e["ultimo_pedido"] = agora.strftime("%Y-%m-%d-%H")
     e["ultimo_post"] = agora.isoformat()
     log.info("🛍️ Mensagem 'peça seu produto' enviada")
 
 
-def modo_automatico(e: dict, agora: datetime):
+def modo_automatico(e: dict, agora: datetime) -> bool:
+    """Faz o que o horário mandar. Devolve True se publicou uma oferta/pedido
+    (aí a execução pode esperar o intervalo e postar de novo)."""
     hoje = agora.date().isoformat()
     hora = agora.hour
 
@@ -228,29 +240,30 @@ def modo_automatico(e: dict, agora: datetime):
             log.info("🌙 Boa noite enviado")
         else:
             log.info("Fora do horário. Até amanhã!")
-        return
+        return False
 
     if hora < HORA_INICIO:
         log.info("Ainda não são %dh. Dormindo.", HORA_INICIO)
-        return
+        return False
 
     if e.get("bom_dia") != hoje:
         e["bom_dia"] = hoje
         if hora < HORA_INICIO + 2:  # bom dia só de manhã (se ligar o bot à tarde, não manda)
             enviar_texto(frases.mensagem_bom_dia())
             log.info("☀️ Bom dia enviado")
-            return  # a primeira oferta vem na próxima execução
+            e["ultimo_post"] = agora.isoformat()
+            return True  # a primeira oferta vem depois do intervalo
 
     ultimo = e.get("ultimo_post")
     if ultimo:
         passou = (agora - datetime.fromisoformat(ultimo)).total_seconds() / 60
-        if passou < INTERVALO - 3:  # tolerância para o atraso do agendador
+        if passou < INTERVALO - 1.5:  # pequena tolerância
             log.info("Último post há %.0f min (intervalo %d). Aguardando.", passou, INTERVALO)
-            return
+            return False
     if hora in PEDIDO_HORAS and e.get("ultimo_pedido") != agora.strftime("%Y-%m-%d-%H"):
         acao_pedido(e, agora)
-        return
-    acao_oferta(e, agora)
+        return True
+    return acao_oferta(e, agora)
 
 
 def main():
@@ -265,7 +278,22 @@ def main():
     limpar_antigos(e, agora)
 
     if modo == "auto":
-        modo_automatico(e, agora)  # bom dia/boa noite sempre; ofertas só se houver loja/planilha
+        # bom dia/boa noite sempre; ofertas só se houver loja/planilha.
+        # Posta, espera o intervalo e posta de novo (POSTS_POR_EXECUCAO vezes).
+        for rodada in range(max(POSTS_POR_EXECUCAO, 1)):
+            if rodada:
+                salvar_estado(e)
+                espera = INTERVALO * 60
+                ultimo = e.get("ultimo_post")
+                if ultimo:
+                    passou = (datetime.now(FUSO) - datetime.fromisoformat(ultimo)).total_seconds()
+                    espera = max(INTERVALO * 60 - passou, 0)
+                log.info("Esperando %.0f s para a próxima postagem...", espera)
+                if not SIMULAR:
+                    time.sleep(espera)
+                agora = datetime.now(FUSO)
+            if not modo_automatico(e, agora):
+                break
     elif modo == "oferta":
         acao_oferta(e, agora)
     elif modo == "pedido":
@@ -276,6 +304,20 @@ def main():
     elif modo == "boanoite":
         enviar_texto(frases.mensagem_boa_noite())
         e["boa_noite"] = agora.date().isoformat()
+    elif modo == "ml":
+        # diagnóstico: mostra no log o que o Mercado Livre devolve, sem postar nada
+        ml = MercadoLivre()
+        log.info("Mercado Livre ativo: %s", ml.ativa)
+        for cat in ("eletronicos", "casa", "bebe"):
+            termo = CATEGORIAS[cat][0]
+            try:
+                achadas = ml.buscar(cat, termo)
+                log.info("ML · %s · '%s': %d ofertas", cat, termo, len(achadas))
+                for o in achadas[:3]:
+                    log.info("   %s%% | R$ %s | %s | %s", o["desconto"], o["preco_por"], o["nome"][:50], o["link"][:60])
+            except Exception as ex:
+                log.warning("ML falhou em '%s': %s", termo, ex)
+        return
     elif modo == "teste":
         ativas = [f.nome for f in fontes_ativas()]
         lala = PlanilhaLala(PASTA / "produtos_lalatstore.csv")
