@@ -134,6 +134,12 @@ CHAMADAS = {
         "ACHADINHO PRO BEBÊ! 🧸",
         "ECONOMIA PRA MAMÃE E CONFORTO PRO BEBÊ! 💕",
     ],
+    "pets": [
+        "SEU PET MERECE! 🐶🐱",
+        "RAÇÃO E MIMOS PRO PET COM DESCONTO! 🐾",
+        "PROMOÇÃO PRO SEU MELHOR AMIGO! 🐕",
+        "ACHADINHO PRA CÃES E GATOS! 😻",
+    ],
     "alimentos": [
         "DESPENSA CHEIA GASTANDO MENOS! 🛒",
         "GOSTOSURA COM DESCONTO! 😋",

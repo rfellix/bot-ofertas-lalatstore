@@ -43,6 +43,7 @@ CATEGORIAS = {
     "casa": ["geladeira", "fogão", "micro-ondas", "forno elétrico", "máquina de lavar", "aspirador de pó", "ventilador", "purificador de água"],
     "informatica": ["placa mãe", "memória ram ddr4", "memória ram ddr5", "ssd", "ssd nvme", "hd externo", "pendrive", "mouse sem fio", "teclado sem fio", "teclado e mouse com fio"],
     "gamer": ["headset gamer", "mouse gamer", "teclado mecânico gamer", "cadeira gamer", "controle ps5", "mousepad gamer", "action figure", "funko pop", "caneca geek"],
+    "pets": ["ração para cachorro", "ração para gato", "areia para gato", "tapete higiênico", "sachê para gato", "petisco para cachorro", "petisco para gato", "arranhador para gato", "cama para cachorro"],
     "ferramentas": ["parafusadeira", "furadeira", "kit ferramentas", "jogo de chaves", "esmerilhadeira", "serra tico-tico", "trena a laser", "caixa de ferramentas", "lavadora de alta pressão"],
 }
 
@@ -211,7 +212,7 @@ CATEGORIAS_ML = {
     "alimentos": "MLB1403", "brinquedos": "MLB1132", "cabelo": "MLB1246", "maquiagem": "MLB1246",
     "bebe": "MLB1384", "moda": "MLB1430", "eletronicos": "MLB1000", "celulares": "MLB1051",
     "cozinha": "MLB1574", "casa": "MLB5726", "informatica": "MLB1648", "gamer": "MLB1144",
-    "ferramentas": "MLB263532",
+    "ferramentas": "MLB263532", "pets": "MLB1071",
 }
 
 
