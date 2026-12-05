@@ -102,8 +102,8 @@ class Shopee:
                      "{nodes{%s commissionRate}}}" % (termo_seguro, base))
                 return self._chamar(q)["productOfferV2"]["nodes"] or []
             except Exception as ex:
-                log.warning("Shopee: busca com comissão falhou (%s); usando a busca simples", ex)
-                Shopee._com_comissao = False
+                # erro passageiro da Shopee ("System Error"): só esta busca vai sem comissão
+                log.warning("Shopee: busca com comissão falhou (%s); usando a busca simples desta vez", str(ex)[:80])
         q = '{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 30){nodes{%s}}}' % (termo_seguro, base)
         return self._chamar(q)["productOfferV2"]["nodes"] or []
 
