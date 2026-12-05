@@ -309,7 +309,7 @@ def data_especial(hoje: date | None = None) -> dict | None:
         (bf - timedelta(days=6), bf + timedelta(days=3), "Black Friday",
          "🖤 ESQUENTA BLACK FRIDAY: preço baixo de verdade!", "🖤 Semana de BLACK FRIDAY! Hoje tem oferta pesada no canal, fica de olho! 🔥"),
         (date(a, 12, 1), date(a, 12, 25), "Natal",
-         "🎄 Achadinho de Natal: garanta o presente antes de acabar!", "🎄 Contagem regressiva pro NATAL! Hoje tem presente bom e barato por aqui 🎁"),
+         "", "🎄 Contagem regressiva pro NATAL! Hoje tem presente bom e barato por aqui 🎁"),
         (date(a, 12, 26), date(a, 12, 31), "Ano Novo",
          "🥂 Oferta de Ano Novo: comece o ano economizando!", "🥂 Clima de ANO NOVO! Bora fechar o ano economizando ✨"),
         (date(a, 1, 1), date(a, 1, 3), "Ano Novo",
