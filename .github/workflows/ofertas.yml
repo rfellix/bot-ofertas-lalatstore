@@ -2,17 +2,18 @@ name: Ofertas automáticas
 
 on:
   schedule:
-    # Horário em UTC (Brasília = UTC-3). Roda das 7h às 22h59 de Brasília, a cada 10 min.
-    # Minutos "quebrados" para fugir do horário de pico do GitHub. Reativado em 02/12.
-    - cron: "3,13,23,33,43,53 10-23 * * *"
-    - cron: "3,13,23,33,43,53 0-1 * * *"
+    # Horário em UTC (Brasília = UTC-3). Roda das 7h às 22h59 de Brasília, a cada 15 min.
+    # Cada execução posta, espera 7 min e posta de novo (1 oferta a cada ~7 min).
+    # Minutos "quebrados" para fugir do horário de pico do GitHub.
+    - cron: "2,17,32,47 10-23 * * *"
+    - cron: "2,17,32,47 0-1 * * *"
   workflow_dispatch:
     inputs:
       modo:
         description: "O que fazer agora"
         type: choice
         default: teste
-        options: [teste, oferta, pedido, bomdia, boanoite, auto]
+        options: [teste, oferta, pedido, bomdia, boanoite, auto, ml]
 
 permissions:
   contents: write
@@ -24,7 +25,7 @@ concurrency:
 jobs:
   postar:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -48,10 +49,11 @@ jobs:
           AMAZON_TAG: ${{ secrets.AMAZON_TAG }}
           ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
           ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
-          ML_AFILIADO_PARAMS: ${{ secrets.ML_AFILIADO_PARAMS }}
+          ML_AFILIADO_PARAMS: ${{ secrets.ML_AFILIADO_PARAMS }}  # vazio = usa os parâmetros padrão do fontes.py
           # --- Variables (Settings > Secrets and variables > Actions > Variables)
           CANAL_ID: ${{ vars.CANAL_ID }}
-          INTERVALO_MINUTOS: ${{ vars.INTERVALO_MINUTOS }}
+          INTERVALO_MINUTOS: "7"      # minutos entre uma postagem e outra
+          POSTS_POR_EXECUCAO: "2"     # postagens por execução (a cada 15 min)
           DESCONTO_MINIMO: ${{ vars.DESCONTO_MINIMO }}
           LALA_A_CADA: ${{ vars.LALA_A_CADA }}
           LINK_GRUPOS: ${{ vars.LINK_GRUPOS }}
