@@ -353,6 +353,24 @@ def main():
             except Exception as ex:
                 log.warning("Shopee falhou em '%s': %s", termo, ex)
         return
+    elif modo == "mlsite":
+        # teste: o GitHub consegue ler a página pública de ofertas do Mercado Livre? (não posta nada)
+        import httpx as _hx, re as _re
+        ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+              "Accept-Language": "pt-BR,pt;q=0.9"}
+        for url in ("https://www.mercadolivre.com.br/ofertas", "https://www.mercadolivre.com.br/ofertas?page=2"):
+            try:
+                r = _hx.get(url, headers=ua, timeout=25, follow_redirects=True)
+                h = r.text
+                titulos = _re.findall(r'poly-component__title[^>]*>([^<]{5,90})<', h)
+                log.info("ML site %s -> %s | final=%s | tamanho=%d | cards=%d | precos=%d | titulos=%d",
+                         url[-12:], r.status_code, str(r.url).split("?")[0][-45:], len(h), h.count("poly-card"),
+                         h.count("andes-money-amount"), len(titulos))
+                for t in titulos[:5]:
+                    log.info("   ML site: %s", t)
+            except Exception as ex:
+                log.warning("ML site falhou: %s", ex)
+        return
     elif modo == "ml":
         # diagnóstico: mostra no log o que o Mercado Livre devolve, sem postar nada
         ml = MercadoLivre()
