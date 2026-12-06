@@ -49,9 +49,9 @@ CATEGORIAS = {
     "gamer": ["headset gamer", "mouse gamer", "teclado mecânico gamer", "cadeira gamer", "controle ps5", "mousepad gamer", "action figure", "funko pop", "caneca geek"],
     "pets": ["ração para cachorro", "ração para gato", "areia para gato", "tapete higiênico", "sachê para gato", "petisco para cachorro", "petisco para gato", "arranhador para gato", "cama para cachorro"],
     "ferramentas": ["parafusadeira", "furadeira", "kit ferramentas", "jogo de chaves", "esmerilhadeira", "serra tico-tico", "trena a laser", "caixa de ferramentas", "lavadora de alta pressão"],
-  "computadores": ["notebook", "computador", "pc gamer", "monitor gamer", "all in one"],
-  "nerd": ["impressora 3d", "filamento pla", "colecionável", "luminária geek", "quadro geek", "camiseta geek", "boneco colecionável", "miniatura colecionável"],
-  "achadinhos": ["achadinhos", "achadinho cozinha", "achadinho casa", "utilidades domésticas"],
+    "computadores": ["notebook", "computador", "pc gamer", "monitor gamer", "all in one"],
+    "nerd": ["impressora 3d", "filamento pla", "colecionável", "luminária geek", "quadro geek", "camiseta geek", "boneco colecionável", "miniatura colecionável"],
+    "achadinhos": ["achadinhos", "achadinho cozinha", "achadinho casa", "utilidades domésticas"],
 }
 # Desconto mínimo (%) por categoria: itens caros aceitam desconto menor.
 # Categorias fora deste dicionário usam o DESCONTO_MINIMO global (25 por padrão).
@@ -59,17 +59,16 @@ DESCONTO_MINIMO_POR_CATEGORIA = {"celulares": 10, "casa": 10, "computadores": 10
 
 
 def desconto_minimo_para(termo: str) -> int:
-      """Desconto mínimo (%) do termo buscado, pela categoria dele em CATEGORIAS.
-      Aceita também o nome da categoria. Fora do dicionário, vale o DESCONTO_MINIMO global.
-      """
-  termo = (termo or "").strip().lower()
-if termo in DESCONTO_MINIMO_POR_CATEGORIA:
-return DESCONTO_MINIMO_POR_CATEGORIA[termo]
-          for categoria, termos in CATEGORIAS.items():
-            if termo in [t.lower() for t in termos]:
-      return DESCONTO_MINIMO_POR_CATEGORIA.get(categoria, DESCONTO_MINIMO)
-  return DESCONTO_MINIMO
-
+    """Desconto mínimo (%) do termo buscado, pela categoria dele em CATEGORIAS.
+    Aceita também o nome da categoria. Fora do dicionário, vale o DESCONTO_MINIMO global.
+    """
+    termo = (termo or "").strip().lower()
+    if termo in DESCONTO_MINIMO_POR_CATEGORIA:
+        return DESCONTO_MINIMO_POR_CATEGORIA[termo]
+    for categoria, termos in CATEGORIAS.items():
+        if termo in [t.lower() for t in termos]:
+            return DESCONTO_MINIMO_POR_CATEGORIA.get(categoria, DESCONTO_MINIMO)
+    return DESCONTO_MINIMO
 
 
 def _num(v) -> float | None:
