@@ -44,12 +44,32 @@ CATEGORIAS = {
     "eletronicos": ["fone bluetooth", "smartwatch", "caixa de som bluetooth", "carregador turbo", "power bank", "smart tv", "câmera wifi", "projetor"],
     "celulares": ["smartphone samsung", "smartphone motorola", "xiaomi redmi", "iphone", "capinha celular", "película celular"],
     "cozinha": ["jogo de panelas", "copos de vidro", "jogo de taças", "forno elétrico", "air fryer", "jogo de facas", "potes herméticos", "liquidificador", "garrafa térmica"],
-    "casa": ["geladeira", "fogão", "micro-ondas", "forno elétrico", "máquina de lavar", "aspirador de pó", "ventilador", "purificador de água"],
+    "casa": ["geladeira", "fogão", "micro-ondas", "forno elétrico", "máquina de lavar", "aspirador de pó", "ventilador", "purificador de água", "cooktop", "lava e seca", "máquina de secar"],
     "informatica": ["placa mãe", "memória ram ddr4", "memória ram ddr5", "ssd", "ssd nvme", "hd externo", "pendrive", "mouse sem fio", "teclado sem fio", "teclado e mouse com fio"],
     "gamer": ["headset gamer", "mouse gamer", "teclado mecânico gamer", "cadeira gamer", "controle ps5", "mousepad gamer", "action figure", "funko pop", "caneca geek"],
     "pets": ["ração para cachorro", "ração para gato", "areia para gato", "tapete higiênico", "sachê para gato", "petisco para cachorro", "petisco para gato", "arranhador para gato", "cama para cachorro"],
     "ferramentas": ["parafusadeira", "furadeira", "kit ferramentas", "jogo de chaves", "esmerilhadeira", "serra tico-tico", "trena a laser", "caixa de ferramentas", "lavadora de alta pressão"],
+  "computadores": ["notebook", "computador", "pc gamer", "monitor gamer", "all in one"],
+  "nerd": ["impressora 3d", "filamento pla", "colecionável", "luminária geek", "quadro geek", "camiseta geek", "boneco colecionável", "miniatura colecionável"],
+  "achadinhos": ["achadinhos", "achadinho cozinha", "achadinho casa", "utilidades domésticas"],
 }
+# Desconto mínimo (%) por categoria: itens caros aceitam desconto menor.
+# Categorias fora deste dicionário usam o DESCONTO_MINIMO global (25 por padrão).
+DESCONTO_MINIMO_POR_CATEGORIA = {"celulares": 10, "casa": 10, "computadores": 10, "nerd": 15}
+
+
+def desconto_minimo_para(termo: str) -> int:
+      """Desconto mínimo (%) do termo buscado, pela categoria dele em CATEGORIAS.
+      Aceita também o nome da categoria. Fora do dicionário, vale o DESCONTO_MINIMO global.
+      """
+  termo = (termo or "").strip().lower()
+if termo in DESCONTO_MINIMO_POR_CATEGORIA:
+return DESCONTO_MINIMO_POR_CATEGORIA[termo]
+          for categoria, termos in CATEGORIAS.items():
+            if termo in [t.lower() for t in termos]:
+      return DESCONTO_MINIMO_POR_CATEGORIA.get(categoria, DESCONTO_MINIMO)
+  return DESCONTO_MINIMO
+
 
 
 def _num(v) -> float | None:
@@ -134,7 +154,7 @@ class Shopee:
             desconto = int(round(taxa * 100 if taxa < 1 else taxa))
             preco = _num(n.get("priceMin")) or _num(n.get("price"))
             nota = _num(n.get("ratingStar")) or 0
-            if desconto < DESCONTO_MINIMO or not preco or not n.get("offerLink"):
+            if desconto < desconto_minimo_para(termo) or not preco or not n.get("offerLink"):
                 continue
             vendas = int(_num(n.get("sales")) or 0)
             if nota < NOTA_MINIMA or vendas < VENDAS_MINIMAS:
@@ -200,7 +220,7 @@ class Amazon:
         from amazon_creatorsapi.errors import ItemsNotFoundError
         try:
             resultado = self._cliente().search_items(
-                keywords=termo, min_saving_percent=DESCONTO_MINIMO, item_count=10, min_reviews_rating=4
+                keywords=termo, min_saving_percent=desconto_minimo_para(termo), item_count=10, min_reviews_rating=4
             )
         except ItemsNotFoundError:
             return []
@@ -216,7 +236,7 @@ class Amazon:
                 foto = item.images.primary.large.url
             except (AttributeError, IndexError, TypeError):
                 continue
-            if desconto < DESCONTO_MINIMO or not preco:
+            if desconto < desconto_minimo_para(termo) or not preco:
                 continue
             extras = []
             rev = getattr(item, "customer_reviews", None)
@@ -308,7 +328,7 @@ class MercadoLivre:
         if not preco or not original or original <= preco or not permalink:
             return None
         desconto = round((1 - preco / original) * 100)
-        if desconto < DESCONTO_MINIMO:
+        if desconto < desconto_minimo_para(categoria):
             return None
         extras = []
         if frete:
