@@ -366,6 +366,23 @@ def main():
                     log.info("   %s%% | R$ %s | %s | %s", o["desconto"], o["preco_por"], o["nome"][:50], o["link"][:60])
             except Exception as ex:
                 log.warning("ML falhou em '%s': %s", termo, ex)
+        # sondagem: quais endereços da API respondem para os mais vendidos
+        import httpx as _hx
+        try:
+            cont = (ml._get("/highlights/MLB/category/MLB1000") or {}).get("content", [])
+            from collections import Counter
+            log.info("ML sonda: mais vendidos=%d tipos=%s", len(cont), dict(Counter(c.get("type") for c in cont)))
+            for c in cont[:6]:
+                i = c["id"]
+                for rota in (f"/items/{i}", f"/products/{i}", f"/products/{i}/items", f"/user-products/{i}",
+                             f"/user-products/{i}/items", f"/items/bulk?ids={i}"):
+                    try:
+                        r = _hx.get(ml.API + rota, headers={"Authorization": f"Bearer {ml._token_valido()}"}, timeout=15)
+                        log.info("ML sonda %s %s -> %s %s", c.get("type"), rota, r.status_code, r.text[:90].replace("\n", " "))
+                    except Exception as ex:
+                        log.info("ML sonda %s -> erro %s", rota, ex)
+        except Exception as ex:
+            log.warning("ML sonda falhou: %s", ex)
         return
     elif modo == "teste":
         ativas = [f.nome for f in fontes_ativas()]
