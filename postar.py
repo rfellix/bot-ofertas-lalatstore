@@ -372,10 +372,17 @@ def main():
             cont = (ml._get("/highlights/MLB/category/MLB1000") or {}).get("content", [])
             from collections import Counter
             log.info("ML sonda: mais vendidos=%d tipos=%s", len(cont), dict(Counter(c.get("type") for c in cont)))
-            for c in cont[:6]:
+            for c in cont[:4]:
                 i = c["id"]
-                for rota in (f"/items/{i}", f"/products/{i}", f"/products/{i}/items", f"/user-products/{i}",
-                             f"/user-products/{i}/items", f"/items/bulk?ids={i}"):
+                try:
+                    pr = ml._get(f"/products/{i}")
+                    bb = pr.get("buy_box_winner")
+                    log.info("ML produto %s | nome=%s | chaves=%s", i, (pr.get("name") or "")[:40], ",".join(sorted(pr.keys()))[:300])
+                    log.info("ML produto %s | buy_box_winner=%s", i, str(bb)[:400])
+                    log.info("ML produto %s | permalink=%s | fotos=%d", i, pr.get("permalink"), len(pr.get("pictures") or []))
+                except Exception as ex:
+                    log.info("ML produto %s erro %s", i, ex)
+                for rota in (f"/products/{i}/items",):
                     try:
                         r = _hx.get(ml.API + rota, headers={"Authorization": f"Bearer {ml._token_valido()}"}, timeout=15)
                         log.info("ML sonda %s %s -> %s %s", c.get("type"), rota, r.status_code, r.text[:90].replace("\n", " "))
