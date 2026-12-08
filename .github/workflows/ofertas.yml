@@ -52,15 +52,15 @@ jobs:
           ML_AFILIADO_PARAMS: ${{ secrets.ML_AFILIADO_PARAMS }}  # vazio = usa os parâmetros padrão do fontes.py
           # --- Variables (Settings > Secrets and variables > Actions > Variables)
           CANAL_ID: ${{ vars.CANAL_ID }}
-          INTERVALO_MINUTOS: "7"      # minutos entre uma postagem e outra
-          POSTS_POR_EXECUCAO: "2"     # postagens por execução (a cada 15 min)
+          INTERVALO_MINUTOS: "5"      # minutos entre uma postagem e outra
+          POSTS_POR_EXECUCAO: "3"     # postagens por execução (a cada 15 min)
           DESCONTO_MINIMO: ${{ vars.DESCONTO_MINIMO }}
           DESCONTO_CAROS: "5"         # produtos de R$ 100 pra cima: 5% OFF ou mais
           DESCONTO_BARATOS: "10"      # produtos abaixo de R$ 100: 10% OFF ou mais
           PRECO_CARO: "100"
           PRECO_MINIMO: "8"
           MAGALU_LOJA: ${{ vars.MAGALU_LOJA }}  # nome da sua loja no Parceiro Magalu
-          LALA_A_CADA: ${{ vars.LALA_A_CADA }}
+          LALA_A_CADA: "3"            # 1 produto da planilha (Amazon, ML, Magalu, TikTok) a cada 3 posts
           LINK_GRUPOS: ${{ vars.LINK_GRUPOS }}
           AVISO: ${{ vars.AVISO }}
           RODAPE: ${{ vars.RODAPE }}
