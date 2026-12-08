@@ -55,6 +55,11 @@ jobs:
           INTERVALO_MINUTOS: "7"      # minutos entre uma postagem e outra
           POSTS_POR_EXECUCAO: "2"     # postagens por execução (a cada 15 min)
           DESCONTO_MINIMO: ${{ vars.DESCONTO_MINIMO }}
+          DESCONTO_CAROS: "5"         # produtos de R$ 100 pra cima: 5% OFF ou mais
+          DESCONTO_BARATOS: "10"      # produtos abaixo de R$ 100: 10% OFF ou mais
+          PRECO_CARO: "100"
+          PRECO_MINIMO: "8"
+          MAGALU_LOJA: ${{ vars.MAGALU_LOJA }}  # nome da sua loja no Parceiro Magalu
           LALA_A_CADA: ${{ vars.LALA_A_CADA }}
           LINK_GRUPOS: ${{ vars.LINK_GRUPOS }}
           AVISO: ${{ vars.AVISO }}
