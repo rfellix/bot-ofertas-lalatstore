@@ -69,6 +69,7 @@ LOJAS = [
     (("amazon.", "amzn."), "Amazon"),
     (("mercadolivre.", "mercadolibre.", "meli.la"), "Mercado Livre"),
     (("shopee.", "shp.ee"), "Shopee"),
+    (("magazineluiza.", "magazinevoce.", "magalu.", "onelink.me"), "Magalu"),
 ]
 URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 
