@@ -462,28 +462,122 @@ class MercadoLivre:
 
 
 # ======================================================== MAGAZINE LUIZA
-# Nome da sua loja no Parceiro Magalu (o mesmo que você digita no gerador
-# https://ia.magalu.com.br/static/link.html). Configure a variável MAGALU_LOJA no GitHub.
-MAGALU_LOJA = (os.getenv("MAGALU_LOJA") or "").strip().lower().removeprefix("magazine")
+# Loja no Parceiro Magalu e API oficial de links (https://ia.magalu.com.br/static/link.html).
+# A API recebe o código do produto e devolve nome, preço, desconto, foto, parcelas
+# e o link com a sua comissão. Ela NÃO busca produtos: a lista fica em magalu.csv
+# (sku;categoria), montada a partir de buscas no site do Magalu.
+MAGALU_LOJA = (os.getenv("MAGALU_LOJA") or "promodamao").strip().lower().removeprefix("magazine")
+MAGALU_API = os.getenv("MAGALU_API") or "https://ia.magalu.com.br/api/v1/links/generate"
+
+
+def sku_magalu(url: str) -> str | None:
+    """Código do produto num link do Magalu (o que vem depois de /p/)."""
+    import re
+    m = re.search(r"/p/([a-z0-9]{6,14})(?:/|$|\?)", url or "", re.I)
+    return m.group(1) if m else None
+
+
+def magalu_api(sku: str) -> dict:
+    r = httpx.post(
+        MAGALU_API,
+        json={"store_name": MAGALU_LOJA, "navigation_id": sku, "utm_source": "telegram",
+              "utm_medium": "bot", "utm_campaign": "lalatstore"},
+        timeout=20,
+    )
+    r.raise_for_status()
+    d = r.json()
+    if d.get("status") != "success":
+        raise RuntimeError(d.get("detail") or "Magalu: produto não encontrado")
+    return d
 
 
 def link_magalu(url: str) -> str:
-    """Transforma um link comum do Magalu em link da SUA loja Parceiro Magalu (com comissão).
-    https://www.magazineluiza.com.br/produto/p/abc123/... ->
-    https://www.magazinevoce.com.br/magazine<sua_loja>/produto/p/abc123/...
-    Se o link já for da sua loja (ou a loja não estiver configurada), volta igual.
-    """
-    from urllib.parse import urlsplit
-    if not MAGALU_LOJA or not url:
+    """Link comum do Magalu -> link com a sua comissão (pela API oficial).
+    Se a API falhar, devolve o link original."""
+    sku = sku_magalu(url)
+    if not sku:
         return url
-    u = urlsplit(url.strip())
-    host = u.netloc.lower()
-    if "magazineluiza.com.br" not in host and "magazinevoce.com.br" not in host:
+    try:
+        d = magalu_api(sku)
+        return d.get("shortlink_url") or d.get("affiliate_url") or d.get("web_affiliate_url") or url
+    except Exception as ex:
+        log.warning("Magalu: não consegui gerar o link de %s (%s)", sku, str(ex)[:80])
         return url
-    partes = [x for x in u.path.split("/") if x]
-    if "magazinevoce.com.br" in host and partes and partes[0].startswith("magazine"):
-        partes = partes[1:]  # tira a loja de outra pessoa
-    return f"https://www.magazinevoce.com.br/magazine{MAGALU_LOJA}/" + "/".join(partes) + "/"
+
+
+class Magalu:
+    nome = "Magalu"
+
+    def __init__(self, arquivo: Path | None = None):
+        self.arquivo = arquivo or Path(__file__).resolve().parent / "magalu.csv"
+        self._lista = None
+        self._fora = False  # API fora do ar nesta execução
+
+    def lista(self) -> list[tuple[str, str]]:
+        if self._lista is None:
+            self._lista = []
+            try:
+                for linha in self.arquivo.read_text(encoding="utf-8").splitlines()[1:]:
+                    partes = [x.strip() for x in linha.split(";")]
+                    if len(partes) >= 2 and partes[0]:
+                        self._lista.append((partes[0], partes[1]))
+            except FileNotFoundError:
+                pass
+        return self._lista
+
+    @property
+    def ativa(self):
+        return bool(self.lista()) and not self._fora
+
+    def oferta(self, sku: str, categoria: str) -> dict | None:
+        d = magalu_api(sku)
+        preco = _num(d.get("price_to") or d.get("price"))
+        de = _num(d.get("price_from") or d.get("original_price"))
+        if not preco or not de or de <= preco:
+            return None
+        desconto = round((1 - preco / de) * 100)
+        if not desconto_ok(desconto, preco):
+            return None
+        link = d.get("shortlink_url") or d.get("affiliate_url") or d.get("web_affiliate_url")
+        if not link or not d.get("title"):
+            return None
+        extras = []
+        if d.get("installment_text") and not str(d["installment_text"]).startswith("1x"):
+            extras.append(f"💳 {d['installment_text']}")
+        extras.append("💙 Oferta Magazine Luiza")
+        return {
+            "id": f"magalu-{sku}",
+            "pontos": pontuar(desconto, 4.6, 100) + bonus_preco(preco),
+            "loja": "Magalu",
+            "categoria": categoria,
+            "nome": d["title"].strip().rstrip(","),
+            "preco_por": preco,
+            "preco_de": de,
+            "desconto": desconto,
+            "link": link,
+            "foto": d.get("image_url"),
+            "extras": extras,
+        }
+
+    def buscar(self, categoria: str, termo: str = "") -> list[dict]:
+        if self._fora:
+            return []
+        skus = [s for s, c in self.lista() if c == categoria]
+        random.shuffle(skus)
+        ofertas = []
+        for sku in skus[:6]:  # confere até 6 produtos da categoria por vez
+            try:
+                o = self.oferta(sku, categoria)
+            except httpx.HTTPError as ex:
+                log.warning("Magalu: API não respondeu (%s); pulando o Magalu nesta execução", str(ex)[:80])
+                self._fora = True
+                break
+            except Exception as ex:
+                log.info("Magalu: pulei %s (%s)", sku, str(ex)[:60])
+                continue
+            if o:
+                ofertas.append(o)
+        return ofertas
 
 
 # ================================================ PLANILHA LALA T STORE
@@ -557,7 +651,7 @@ class PlanilhaLala:
             de_txt = (l.get("preco_de") or "").replace("R$", "")
             preco_de = _num(de_txt.replace(".", "").replace(",", ".")) if "," in de_txt else _num(de_txt)
             loja, extras = _loja_do_link(l["link"], l.get("loja"))
-            if loja == "Magalu":  # link comum do Magalu vira link da sua loja automaticamente
+            if loja == "Magalu":  # link comum do Magalu vira link com a sua comissão (API oficial)
                 l["link"] = link_magalu(l["link"])
             produtos.append({
                 "id": f"lala-{hashlib.md5(l['link'].encode()).hexdigest()[:10]}",
