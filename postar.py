@@ -29,7 +29,7 @@ import httpx
 
 import frases
 from bot import montar_post  # mesmo modelo de post do bot manual
-from fontes import CATEGORIAS, Amazon, MercadoLivre, PlanilhaLala, Shopee
+from fontes import CATEGORIAS, FAIXAS_PRECO, Amazon, MercadoLivre, PlanilhaLala, Shopee, faixa_de
 
 PASTA = Path(__file__).resolve().parent
 ARQ_ESTADO = PASTA / "estado.json"
@@ -171,6 +171,8 @@ def escolher_oferta(e: dict) -> dict | None:
 
     cats = list(CATEGORIAS)
     inicio = e.get("prox_categoria", 0)
+    # mistura barato / médio / caro: cada post procura uma faixa de preço diferente
+    faixa_alvo = FAIXAS_PRECO[total % len(FAIXAS_PRECO)][0]
     for tentativa in range(len(cats) * 2):
         cat = cats[(inicio + tentativa) % len(cats)]
         termo = random.choice(CATEGORIAS[cat])
@@ -186,6 +188,11 @@ def escolher_oferta(e: dict) -> dict | None:
             novas = [o for o in achadas if o["id"] not in postados and o.get("nome")]
             log.info("%s · %s · '%s': %d ofertas, %d novas", fonte.nome, cat, termo, len(achadas), len(novas))
             if novas:
+                na_faixa = [o for o in novas if faixa_de(o.get("preco_por")) == faixa_alvo]
+                if na_faixa:
+                    novas = na_faixa
+                elif tentativa < 3:
+                    continue  # tenta outra categoria/loja para achar a faixa de preço da vez
                 # entre as 5 melhores (desconto + avaliação + vendas), sorteia uma (variedade)
                 novas.sort(key=lambda o: o.get("pontos") or o.get("desconto") or 0, reverse=True)
                 e["prox_categoria"] = (inicio + tentativa + 1) % len(cats)
