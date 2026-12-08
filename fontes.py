@@ -33,6 +33,12 @@ def pontuar(desconto, nota, vendas) -> float:
     import math
     return (desconto or 0) + max((nota or 0) - 4.0, 0) * 25 + min(math.log10((vendas or 0) + 1), 4) * 5
 
+def bonus_preco(preco) -> float:
+    """Pontos extras para produtos de valor maior (para não vir só coisa muito barata)."""
+    import math
+    return min(math.log10(max(preco or 1, 1)), 4) * 6  # R$ 10 -> 6 pts, R$ 100 -> 12, R$ 1.000 -> 18
+
+
 # Palavras usadas para buscar ofertas em cada categoria (pode editar à vontade)
 CATEGORIAS = {
     "alimentos": ["chocolate", "café em grãos", "café em cápsulas", "panetone", "azeite", "castanhas", "biscoito", "achocolatado", "cesta de natal"],
@@ -52,22 +58,66 @@ CATEGORIAS = {
     "computadores": ["notebook", "computador", "pc gamer", "monitor gamer", "all in one"],
     "nerd": ["impressora 3d", "filamento pla", "colecionável", "luminária geek", "quadro geek", "camiseta geek", "boneco colecionável", "miniatura colecionável"],
     "achadinhos": ["achadinhos", "achadinho cozinha", "achadinho casa", "utilidades domésticas"],
+    "cama": [
+        "lençol casal", "lençol queen", "lençol king size", "lençol solteiro",
+        "jogo de cama casal", "jogo de cama queen", "jogo de cama king size", "jogo de cama solteiro",
+        "jogo de lençol casal 400 fios", "jogo de lençol queen 400 fios", "jogo de lençol king 400 fios",
+        "travesseiro", "travesseiro nasa", "kit 2 travesseiros",
+        "capa de colchão", "protetor de colchão impermeável", "capa de colchão queen", "capa de colchão king",
+        "edredom casal", "cobre leito queen",
+    ],
+    "limpeza": [
+        "detergente", "sabão em pó", "sabão líquido", "sabão líquido para roupas", "sabonete líquido",
+        "amaciante", "desinfetante", "limpador multiuso", "veja limpador", "água sanitária",
+        "kit produtos de limpeza", "limpa vidros", "esponja de limpeza", "mop giratório",
+    ],
+    "utilidades": [
+        "utilidades domésticas", "mixer", "mixer de mão", "concha inox", "kit utensílios inox",
+        "tábua de inox", "tábua de corte inox", "escorredor de louça", "jogo de talheres inox",
+        "organizador de cozinha", "lixeira inox", "panela de pressão", "espremedor de frutas",
+    ],
+    "tenis": [
+        "tênis original", "tênis nike original", "tênis adidas original", "tênis olympikus",
+        "tênis mizuno original", "tênis puma original", "tênis new balance original", "tênis asics original",
+        "tênis fila original", "tênis feminino original", "tênis masculino original",
+    ],
+    "automotivo": [
+        "tapete de carro", "tapete automotivo borracha", "tapete carpete carro",
+        "pneu aro 13", "pneu aro 14", "pneu aro 15", "pneu aro 16", "pneu aro 17",
+    ],
 }
-# Desconto mínimo (%) por categoria: itens caros aceitam desconto menor.
-# Categorias fora deste dicionário usam o DESCONTO_MINIMO global (25 por padrão).
-DESCONTO_MINIMO_POR_CATEGORIA = {"celulares": 10, "casa": 10, "computadores": 10, "nerd": 15}
+
+# ------------------------------------------------------------------ DESCONTO E PREÇO
+# Produtos caros aceitam desconto menor; produtos baratos precisam de desconto maior.
+PRECO_CARO = float((os.getenv("PRECO_CARO") or "100"))        # a partir de R$ 100 = "caro"
+DESCONTO_CAROS = int((os.getenv("DESCONTO_CAROS") or "5"))     # caros: 5% OFF ou mais
+DESCONTO_BARATOS = int((os.getenv("DESCONTO_BARATOS") or "10"))  # baratos: 10% OFF ou mais
+PRECO_MINIMO = float((os.getenv("PRECO_MINIMO") or "8"))       # nada abaixo de R$ 8
+# DESCONTO_MINIMO antigo continua existindo só para quem já usava; não é mais o filtro principal
+DESCONTO_MINIMO = min(DESCONTO_CAROS, DESCONTO_BARATOS)
 
 
-def desconto_minimo_para(termo: str) -> int:
-    """Desconto mínimo (%) do termo buscado, pela categoria dele em CATEGORIAS.
-    Aceita também o nome da categoria. Fora do dicionário, vale o DESCONTO_MINIMO global.
-    """
-    termo = (termo or "").strip().lower()
-    if termo in DESCONTO_MINIMO_POR_CATEGORIA:
-        return DESCONTO_MINIMO_POR_CATEGORIA[termo]
-    for categoria, termos in CATEGORIAS.items():
-        if termo in [t.lower() for t in termos]:
-            return DESCONTO_MINIMO_POR_CATEGORIA.get(categoria, DESCONTO_MINIMO)
+def desconto_ok(desconto, preco) -> bool:
+    """Caro (>= PRECO_CARO): 5%+ de desconto. Barato: 10%+. Abaixo de R$ 8: fora."""
+    if not preco or preco < PRECO_MINIMO:
+        return False
+    minimo = DESCONTO_CAROS if preco >= PRECO_CARO else DESCONTO_BARATOS
+    return (desconto or 0) >= minimo
+
+
+# Faixas de preço para misturar produtos baratos e caros no canal
+FAIXAS_PRECO = [("barato", 0, 60), ("medio", 60, 250), ("caro", 250, 10**9)]
+
+
+def faixa_de(preco) -> str:
+    for nome, ini, fim in FAIXAS_PRECO:
+        if ini <= (preco or 0) < fim:
+            return nome
+    return "caro"
+
+
+def desconto_minimo_para(termo: str = "") -> int:
+    """Menor desconto aceito em qualquer faixa (usado para pedir a busca às APIs)."""
     return DESCONTO_MINIMO
 
 
@@ -153,7 +203,7 @@ class Shopee:
             desconto = int(round(taxa * 100 if taxa < 1 else taxa))
             preco = _num(n.get("priceMin")) or _num(n.get("price"))
             nota = _num(n.get("ratingStar")) or 0
-            if desconto < desconto_minimo_para(termo) or not preco or not n.get("offerLink"):
+            if not desconto_ok(desconto, preco) or not n.get("offerLink"):
                 continue
             vendas = int(_num(n.get("sales")) or 0)
             if nota < NOTA_MINIMA or vendas < VENDAS_MINIMAS:
@@ -172,7 +222,7 @@ class Shopee:
             comissao = round(com * 100 if com < 1 else com, 1)  # em %
             ofertas.append({
                 "id": f"shopee-{n['itemId']}",
-                "pontos": pontuar(desconto, nota, vendas) + comissao * PESO_COMISSAO,
+                "pontos": pontuar(desconto, nota, vendas) + comissao * PESO_COMISSAO + bonus_preco(preco),
                 "comissao": comissao,
                 "loja": "Shopee",
                 "categoria": categoria,
@@ -235,7 +285,7 @@ class Amazon:
                 foto = item.images.primary.large.url
             except (AttributeError, IndexError, TypeError):
                 continue
-            if desconto < desconto_minimo_para(termo) or not preco:
+            if not desconto_ok(desconto, float(preco or 0)):
                 continue
             extras = []
             rev = getattr(item, "customer_reviews", None)
@@ -269,6 +319,8 @@ CATEGORIAS_ML = {
     "bebe": "MLB1384", "moda": "MLB1430", "eletronicos": "MLB1000", "celulares": "MLB1051",
     "cozinha": "MLB1574", "casa": "MLB5726", "informatica": "MLB1648", "gamer": "MLB1144",
     "ferramentas": "MLB263532", "pets": "MLB1071",
+    "cama": "MLB1574", "limpeza": "MLB1574", "utilidades": "MLB1574",
+    "tenis": "MLB1430", "automotivo": "MLB1747",
 }
 
 
@@ -327,7 +379,7 @@ class MercadoLivre:
         if not preco or not original or original <= preco or not permalink:
             return None
         desconto = round((1 - preco / original) * 100)
-        if desconto < desconto_minimo_para(categoria):
+        if not desconto_ok(desconto, preco):
             return None
         extras = []
         if frete:
@@ -336,7 +388,7 @@ class MercadoLivre:
         foto = (foto or "").replace("http://", "https://").replace("-I.jpg", "-O.jpg")
         return {
             "id": f"ml-{id_}",
-            "pontos": pontuar(desconto, 4.6, 100),
+            "pontos": pontuar(desconto, 4.6, 100) + bonus_preco(preco),
             "loja": "Mercado Livre",
             "categoria": categoria,
             "nome": (nome or "").strip(),
@@ -409,10 +461,37 @@ class MercadoLivre:
             return []
 
 
+# ======================================================== MAGAZINE LUIZA
+# Nome da sua loja no Parceiro Magalu (o mesmo que você digita no gerador
+# https://ia.magalu.com.br/static/link.html). Configure a variável MAGALU_LOJA no GitHub.
+MAGALU_LOJA = (os.getenv("MAGALU_LOJA") or "").strip().lower().removeprefix("magazine")
+
+
+def link_magalu(url: str) -> str:
+    """Transforma um link comum do Magalu em link da SUA loja Parceiro Magalu (com comissão).
+    https://www.magazineluiza.com.br/produto/p/abc123/... ->
+    https://www.magazinevoce.com.br/magazine<sua_loja>/produto/p/abc123/...
+    Se o link já for da sua loja (ou a loja não estiver configurada), volta igual.
+    """
+    from urllib.parse import urlsplit
+    if not MAGALU_LOJA or not url:
+        return url
+    u = urlsplit(url.strip())
+    host = u.netloc.lower()
+    if "magazineluiza.com.br" not in host and "magazinevoce.com.br" not in host:
+        return url
+    partes = [x for x in u.path.split("/") if x]
+    if "magazinevoce.com.br" in host and partes and partes[0].startswith("magazine"):
+        partes = partes[1:]  # tira a loja de outra pessoa
+    return f"https://www.magazinevoce.com.br/magazine{MAGALU_LOJA}/" + "/".join(partes) + "/"
+
+
 # ================================================ PLANILHA LALA T STORE
 def _loja_do_link(link: str, loja: str = "") -> tuple[str, list[str]]:
     """Descobre a loja pela coluna 'loja' (opcional) ou pelo próprio link."""
     l = ((loja or "") + " " + link).lower()
+    if "magalu" in l or "magazineluiza" in l or "magazinevoce" in l:
+        return "Magalu", ["💙 Oferta Magazine Luiza"]
     if "amazon" in l or "amzn." in l:
         return "Amazon", ["📦 Oferta Amazon"]
     if "shopee" in l or "shp.ee" in l:
@@ -478,6 +557,8 @@ class PlanilhaLala:
             de_txt = (l.get("preco_de") or "").replace("R$", "")
             preco_de = _num(de_txt.replace(".", "").replace(",", ".")) if "," in de_txt else _num(de_txt)
             loja, extras = _loja_do_link(l["link"], l.get("loja"))
+            if loja == "Magalu":  # link comum do Magalu vira link da sua loja automaticamente
+                l["link"] = link_magalu(l["link"])
             produtos.append({
                 "id": f"lala-{hashlib.md5(l['link'].encode()).hexdigest()[:10]}",
                 "loja": loja,
