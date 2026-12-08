@@ -29,7 +29,7 @@ import httpx
 
 import frases
 from bot import montar_post  # mesmo modelo de post do bot manual
-from fontes import CATEGORIAS, FAIXAS_PRECO, Amazon, MercadoLivre, PlanilhaLala, Shopee, faixa_de
+from fontes import CATEGORIAS, FAIXAS_PRECO, Amazon, Magalu, MercadoLivre, PlanilhaLala, Shopee, faixa_de
 
 PASTA = Path(__file__).resolve().parent
 ARQ_ESTADO = PASTA / "estado.json"
@@ -139,7 +139,7 @@ def enviar_oferta(o: dict):
 
 # ----------------------------------------------------------- achar oferta
 def fontes_ativas():
-    return [f for f in (Shopee(), Amazon(), MercadoLivre()) if f.ativa]
+    return [f for f in (Shopee(), Amazon(), MercadoLivre(), Magalu()) if f.ativa]
 
 
 def escolher_oferta(e: dict) -> dict | None:
