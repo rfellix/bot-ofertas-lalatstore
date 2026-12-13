@@ -602,6 +602,13 @@ class Magalu:
         for sku in skus[:6]:  # confere até 6 produtos da categoria por vez
             try:
                 o = self.oferta(sku, categoria)
+            except httpx.HTTPStatusError as ex:
+                if ex.response.status_code in (400, 404, 422):  # produto saiu do ar: pula só ele
+                    log.info("Magalu: pulei %s (%s)", sku, ex.response.status_code)
+                    continue
+                log.warning("Magalu: API não respondeu (%s); pulando o Magalu nesta execução", str(ex)[:80])
+                self._fora = True
+                break
             except httpx.HTTPError as ex:
                 log.warning("Magalu: API não respondeu (%s); pulando o Magalu nesta execução", str(ex)[:80])
                 self._fora = True
