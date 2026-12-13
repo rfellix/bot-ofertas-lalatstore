@@ -162,12 +162,17 @@ def pagina_previa(o: dict) -> str | None:
         return None
     try:
         PASTA_PREVIAS.mkdir(exist_ok=True)
-        # apaga páginas com mais de 3 dias
-        limite = time.time() - 3 * 86400
+        # apaga páginas com mais de 3 dias (a data vai no começo do nome do arquivo,
+        # porque no GitHub a data de modificação dos arquivos é sempre "agora")
+        hoje = datetime.now(FUSO).date()
         for f in PASTA_PREVIAS.glob("*.html"):
-            if f.stat().st_mtime < limite:
+            try:
+                dia = datetime.strptime(f.name[:8], "%Y%m%d").date()
+            except ValueError:
+                continue
+            if (hoje - dia).days > 3:
                 f.unlink()
-        nome_arq = re.sub(r"[^a-z0-9-]", "", str(o["id"]).lower())[:60] + ".html"
+        nome_arq = f"{hoje:%Y%m%d}-" + re.sub(r"[^a-z0-9-]", "", str(o["id"]).lower())[:60] + ".html"
         destino = o["link"]
         titulo = o["nome"][:120]
         preco = f"Por R$ {o['preco_por']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
