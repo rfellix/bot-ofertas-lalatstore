@@ -161,7 +161,9 @@ def montar_post(o: dict, estilo: str = "telegram") -> str:
             info.append(f"👉 Resgate o cupom aqui: {esc(link_cupom.group(0))}")
     # o link de compra vem ANTES do cupom/extras: no WhatsApp a prévia (foto)
     # é sempre do primeiro link da mensagem
-    blocos.append(f"🛒 Compre aqui: {esc(o['link'])}")
+    # Magalu: no WhatsApp usa o link do site (o onelink.me não mostra a foto)
+    link = o["link"] if tg else (o.get("link_whatsapp") or o["link"])
+    blocos.append(f"🛒 Compre aqui: {esc(link)}")
 
     if info:
         blocos.append("\n".join(info))
