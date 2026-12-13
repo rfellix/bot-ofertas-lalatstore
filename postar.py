@@ -123,6 +123,77 @@ def copia_whatsapp(texto: str, foto: str | None = None):
         log.warning("Cópia para o WhatsApp falhou: %s", e)
 
 
+# ------------------------------------------------ página de prévia (WhatsApp)
+# O WhatsApp não consegue ler a foto dos links do Magalu (o site bloqueia o robô
+# de prévia). Então o bot cria uma paginazinha no GitHub Pages com a foto e o nome
+# do produto, que abre direto o link de afiliado. No WhatsApp aparece a foto.
+PAGES_URL = (os.getenv("PAGES_URL") or "https://rfellix.github.io/bot-ofertas-lalatstore").rstrip("/")
+PASTA_PREVIAS = PASTA / "o"
+LOJAS_COM_PREVIA = {"Magalu"}
+
+
+def _publicar_previas():
+    """Sobe as páginas novas para o GitHub na hora (o Pages publica em ~1 min)."""
+    import subprocess
+    if SIMULAR or not os.getenv("GITHUB_ACTIONS"):
+        return
+    cmds = [
+        ["git", "config", "user.name", "bot-ofertas"],
+        ["git", "config", "user.email", "bot-ofertas@users.noreply.github.com"],
+        ["git", "add", "o"],
+        ["git", "commit", "-q", "-m", "previa do WhatsApp"],
+    ]
+    try:
+        for c in cmds:
+            subprocess.run(c, cwd=PASTA, check=c[1] != "commit", capture_output=True, timeout=30)
+        for _ in range(3):
+            if subprocess.run(["git", "push", "-q"], cwd=PASTA, capture_output=True, timeout=60).returncode == 0:
+                return
+            subprocess.run(["git", "pull", "-q", "--rebase", "-X", "theirs"], cwd=PASTA, capture_output=True, timeout=60)
+        log.warning("Prévia do WhatsApp: não consegui subir a página")
+    except Exception as ex:
+        log.warning("Prévia do WhatsApp falhou: %s", ex)
+
+
+def pagina_previa(o: dict) -> str | None:
+    """Cria o/<id>.html com foto + nome (para a prévia) que redireciona pro link de afiliado."""
+    import html as _h
+    if o.get("loja") not in LOJAS_COM_PREVIA or not o.get("foto") or not o.get("link"):
+        return None
+    try:
+        PASTA_PREVIAS.mkdir(exist_ok=True)
+        # apaga páginas com mais de 3 dias
+        limite = time.time() - 3 * 86400
+        for f in PASTA_PREVIAS.glob("*.html"):
+            if f.stat().st_mtime < limite:
+                f.unlink()
+        nome_arq = re.sub(r"[^a-z0-9-]", "", str(o["id"]).lower())[:60] + ".html"
+        destino = o["link"]
+        titulo = o["nome"][:120]
+        preco = f"Por R$ {o['preco_por']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        e = lambda x: _h.escape(str(x), quote=True)
+        # foto menor para a prévia (o WhatsApp ignora imagens muito pesadas)
+        foto = re.sub(r"/\d{3,4}x\d{3,4}/", "/470x352/", o["foto"], count=1) if "mlcdn.com.br" in o["foto"] else o["foto"]
+        (PASTA_PREVIAS / nome_arq).write_text(
+            "<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"
+            f"<title>{e(titulo)}</title>"
+            f"<meta property=\"og:title\" content=\"{e(titulo)}\">"
+            f"<meta property=\"og:description\" content=\"{e(preco)} · Lala T Store Ofertas\">"
+            f"<meta property=\"og:image\" content=\"{e(foto)}\">"
+            "<meta property=\"og:type\" content=\"product\">"
+            "<meta name=\"robots\" content=\"noindex\">"
+            f"<meta http-equiv=\"refresh\" content=\"0; url={e(destino)}\">"
+            f"<script>location.replace({json.dumps(destino)})</script>"
+            f"</head><body><a href=\"{e(destino)}\">Abrir oferta</a></body></html>",
+            encoding="utf-8",
+        )
+        _publicar_previas()
+        return f"{PAGES_URL}/o/{nome_arq}"
+    except Exception as ex:
+        log.warning("Prévia do WhatsApp falhou: %s", ex)
+        return None
+
+
 def enviar_oferta(o: dict):
     texto = montar_post(o, "telegram")
     foto_ok = False
@@ -134,6 +205,9 @@ def enviar_oferta(o: dict):
             log.warning("Foto falhou (%s), enviando sem foto", e)
     if not foto_ok:
         telegram("sendMessage", chat_id=CANAL, text=texto, parse_mode="HTML")
+    previa = pagina_previa(o)
+    if previa:
+        o = {**o, "link_whatsapp": previa}
     copia_whatsapp(montar_post(o, "whatsapp"), o.get("foto") if foto_ok else None)
 
 
