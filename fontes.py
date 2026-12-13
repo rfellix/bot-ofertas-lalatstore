@@ -168,15 +168,24 @@ class Shopee:
     def _nodes(self, termo_seguro: str) -> list:
         base = "itemId productName price priceMin priceMax priceDiscountRate imageUrl offerLink shopName sales ratingStar"
         if Shopee._com_comissao:
-            try:
-                q = ('{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 40)'
-                     "{nodes{%s commissionRate}}}" % (termo_seguro, base))
-                return self._chamar(q)["productOfferV2"]["nodes"] or []
-            except Exception as ex:
-                # erro passageiro da Shopee ("System Error"): só esta busca vai sem comissão
-                log.warning("Shopee: busca com comissão falhou (%s); usando a busca simples desta vez", str(ex)[:80])
+            q = ('{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 40)'
+                 "{nodes{%s commissionRate}}}" % (termo_seguro, base))
+            for tentativa in (1, 2):  # o "System Error" da Shopee costuma passar na 2ª tentativa
+                try:
+                    return self._chamar(q)["productOfferV2"]["nodes"] or []
+                except Exception as ex:
+                    if tentativa == 2:
+                        log.info("Shopee: busca com comissão falhou 2x (%s); usando a busca simples", str(ex)[:60])
+                    else:
+                        time.sleep(2)
         q = '{productOfferV2(keyword: "%s", sortType: 2, page: 1, limit: 30){nodes{%s}}}' % (termo_seguro, base)
-        return self._chamar(q)["productOfferV2"]["nodes"] or []
+        for tentativa in (1, 2):
+            try:
+                return self._chamar(q)["productOfferV2"]["nodes"] or []
+            except Exception:
+                if tentativa == 2:
+                    raise
+                time.sleep(2)
 
     _cupons = None  # link de afiliado da página de cupons (gerado 1 vez por execução)
 
@@ -265,14 +274,24 @@ class Amazon:
             )
         return self._api
 
+    _inelegivel = False  # conta ainda sem acesso à API (precisa de vendas qualificadas)
+
     def buscar(self, categoria: str, termo: str) -> list[dict]:
         from amazon_creatorsapi.errors import ItemsNotFoundError
+        if Amazon._inelegivel:
+            return []
         try:
             resultado = self._cliente().search_items(
                 keywords=termo, min_saving_percent=desconto_minimo_para(termo), item_count=10, min_reviews_rating=4
             )
         except ItemsNotFoundError:
             return []
+        except Exception as ex:
+            if "AssociateNotEligible" in str(ex):
+                log.info("Amazon: conta ainda não liberada na API (AssociateNotEligible); Amazon só pela planilha")
+                Amazon._inelegivel = True
+                return []
+            raise
         ofertas = []
         for item in getattr(resultado, "items", None) or []:
             try:
@@ -336,6 +355,7 @@ class MercadoLivre:
 
     nome = "Mercado Livre"
     API = "https://api.mercadolibre.com"
+    _items_bloqueado = False
 
     def __init__(self):
         self.client_id = (os.getenv("ML_CLIENT_ID") or "").strip()
@@ -418,9 +438,17 @@ class MercadoLivre:
         conteudo = (self._get(f"/highlights/MLB/category/{cat_id}") or {}).get("content", [])
         out = []
         for c in conteudo[:20]:
+            if c.get("type") == "ITEM" and MercadoLivre._items_bloqueado:
+                continue  # o ML recusa /items para este app: só usa as páginas de catálogo
             try:
                 if c.get("type") == "ITEM":
-                    it = self._get(f"/items/{c['id']}")
+                    try:
+                        it = self._get(f"/items/{c['id']}")
+                    except httpx.HTTPStatusError as ex:
+                        if ex.response.status_code == 403:
+                            MercadoLivre._items_bloqueado = True
+                            log.info("ML: /items recusado (403); usando só as páginas de catálogo")
+                        raise
                     o = self._oferta(categoria, it.get("id"), it.get("title"), it.get("price"),
                                      it.get("original_price"), it.get("permalink"),
                                      ((it.get("pictures") or [{}])[0]).get("secure_url") or it.get("thumbnail"),
@@ -491,18 +519,22 @@ def magalu_api(sku: str) -> dict:
     return d
 
 
-def link_magalu(url: str) -> str:
+def link_magalu(url: str, completo: bool = False):
     """Link comum do Magalu -> link com a sua comissão (pela API oficial).
-    Se a API falhar, devolve o link original."""
+    Se a API falhar, devolve o link original.
+    completo=True devolve (link curto, link do site): o link curto (onelink.me)
+    não mostra a foto no WhatsApp; o do site (magazineluiza.com.br, com a
+    mesma comissão) mostra."""
     sku = sku_magalu(url)
-    if not sku:
-        return url
-    try:
-        d = magalu_api(sku)
-        return d.get("shortlink_url") or d.get("affiliate_url") or d.get("web_affiliate_url") or url
-    except Exception as ex:
-        log.warning("Magalu: não consegui gerar o link de %s (%s)", sku, str(ex)[:80])
-        return url
+    curto = site = url
+    if sku:
+        try:
+            d = magalu_api(sku)
+            curto = d.get("shortlink_url") or d.get("affiliate_url") or d.get("web_affiliate_url") or url
+            site = d.get("web_affiliate_url") or curto
+        except Exception as ex:
+            log.warning("Magalu: não consegui gerar o link de %s (%s)", sku, str(ex)[:80])
+    return (curto, site) if completo else curto
 
 
 class Magalu:
@@ -555,6 +587,8 @@ class Magalu:
             "preco_de": de,
             "desconto": desconto,
             "link": link,
+            # no WhatsApp vai o link do site: o onelink.me não gera prévia com foto
+            "link_whatsapp": d.get("web_affiliate_url") or link,
             "foto": d.get("image_url"),
             "extras": extras,
         }
@@ -651,8 +685,9 @@ class PlanilhaLala:
             de_txt = (l.get("preco_de") or "").replace("R$", "")
             preco_de = _num(de_txt.replace(".", "").replace(",", ".")) if "," in de_txt else _num(de_txt)
             loja, extras = _loja_do_link(l["link"], l.get("loja"))
+            link_whatsapp = None
             if loja == "Magalu":  # link comum do Magalu vira link com a sua comissão (API oficial)
-                l["link"] = link_magalu(l["link"])
+                l["link"], link_whatsapp = link_magalu(l["link"], completo=True)
             produtos.append({
                 "id": f"lala-{hashlib.md5(l['link'].encode()).hexdigest()[:10]}",
                 "loja": loja,
@@ -662,6 +697,7 @@ class PlanilhaLala:
                 "preco_de": preco_de,
                 "desconto": round((1 - preco / preco_de) * 100) if preco_de and preco_de > preco else None,
                 "link": l["link"],
+                "link_whatsapp": link_whatsapp,
                 "foto": l.get("foto") or None,
                 "chamada": l.get("chamada") or None,
                 "a_partir": (l.get("a_partir_de") or "").lower() in ("sim", "s", "x", "1"),
