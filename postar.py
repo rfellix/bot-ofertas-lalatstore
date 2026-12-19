@@ -29,7 +29,7 @@ import httpx
 
 import frases
 from bot import montar_post  # mesmo modelo de post do bot manual
-from fontes import CATEGORIAS, FAIXAS_PRECO, Amazon, Magalu, MercadoLivre, PlanilhaLala, Shopee, faixa_de
+from fontes import CATEGORIAS, DESTAQUE, FAIXAS_PRECO, Amazon, Magalu, MercadoLivre, PlanilhaLala, Shopee, faixa_de, marca_ok
 
 PASTA = Path(__file__).resolve().parent
 ARQ_ESTADO = PASTA / "estado.json"
@@ -45,6 +45,7 @@ INTERVALO = int((os.getenv("INTERVALO_MINUTOS") or "7"))
 # posta, espera e posta de novo.
 POSTS_POR_EXECUCAO = int((os.getenv("POSTS_POR_EXECUCAO") or "2"))
 LALA_A_CADA = int((os.getenv("LALA_A_CADA") or "5"))  # 1 produto da Lala a cada N posts
+DESTAQUE_A_CADA = int((os.getenv("DESTAQUE_A_CADA") or "4"))  # 1 post de roupa/tênis a cada N posts (0 = desliga)
 NAO_REPETIR_DIAS = int((os.getenv("NAO_REPETIR_DIAS") or "7"))
 SIMULAR = (os.getenv("SIMULAR") or "") == "1"
 # "Peça seu produto": horários (Brasília) e WhatsApp que recebe os pedidos
@@ -252,8 +253,16 @@ def escolher_oferta(e: dict) -> dict | None:
     inicio = e.get("prox_categoria", 0)
     # mistura barato / médio / caro: cada post procura uma faixa de preço diferente
     faixa_alvo = FAIXAS_PRECO[total % len(FAIXAS_PRECO)][0]
+    # destaque: a cada DESTAQUE_A_CADA posts, as primeiras tentativas são de roupas/tênis
+    destaque = [c for c in DESTAQUE if c in CATEGORIAS]
+    vez_destaque = bool(destaque) and DESTAQUE_A_CADA > 0 and total % DESTAQUE_A_CADA == 0
+    if vez_destaque:
+        log.info("Vez do destaque (%s)", ", ".join(destaque))
     for tentativa in range(len(cats) * 2):
-        cat = cats[(inicio + tentativa) % len(cats)]
+        if vez_destaque and tentativa < 4:
+            cat = destaque[(total // DESTAQUE_A_CADA + tentativa) % len(destaque)]
+        else:
+            cat = cats[(inicio + tentativa) % len(cats)]
         termo = random.choice(CATEGORIAS[cat])
         random.shuffle(fontes)
         # Shopee costuma ter mais ofertas boas: fica na frente na maioria das vezes
@@ -264,7 +273,7 @@ def escolher_oferta(e: dict) -> dict | None:
             except Exception as ex:
                 log.warning("%s falhou em '%s': %s", fonte.nome, termo, ex)
                 continue
-            novas = [o for o in achadas if o["id"] not in postados and o.get("nome")]
+            novas = [o for o in achadas if o["id"] not in postados and o.get("nome") and marca_ok(termo, o["nome"])]
             log.info("%s · %s · '%s': %d ofertas, %d novas", fonte.nome, cat, termo, len(achadas), len(novas))
             if novas:
                 na_faixa = [o for o in novas if faixa_de(o.get("preco_por")) == faixa_alvo]
@@ -274,7 +283,8 @@ def escolher_oferta(e: dict) -> dict | None:
                     continue  # tenta outra categoria/loja para achar a faixa de preço da vez
                 # entre as 5 melhores (desconto + avaliação + vendas), sorteia uma (variedade)
                 novas.sort(key=lambda o: o.get("pontos") or o.get("desconto") or 0, reverse=True)
-                e["prox_categoria"] = (inicio + tentativa + 1) % len(cats)
+                if not (vez_destaque and tentativa < 4):
+                    e["prox_categoria"] = (inicio + tentativa + 1) % len(cats)
                 return random.choice(novas[:5])
     # nenhuma loja trouxe oferta (API fora do ar, conta ainda não liberada...):
     # posta da vitrine para o canal não ficar parado
