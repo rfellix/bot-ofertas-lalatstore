@@ -46,7 +46,13 @@ CATEGORIAS = {
     "cabelo": ["óleo capilar", "kit shampoo condicionador", "máscara capilar", "secador de cabelo", "chapinha", "escova secadora", "leave-in", "babyliss"],
     "maquiagem": ["kit maquiagem", "base líquida", "paleta de sombras", "batom", "pincel de maquiagem", "máscara de cílios", "corretivo", "pó compacto"],
     "bebe": ["shampoo infantil", "condicionador infantil", "fralda", "lenço umedecido", "roupa de bebê", "body bebê", "kit higiene bebê", "mamadeira"],
-    "moda": ["roupa infantil", "conjunto infantil", "vestido infantil", "vestido feminino", "conjunto feminino", "camiseta masculina", "bermuda masculina", "pijama", "tênis"],
+    "moda": [
+        "bermuda jeans masculina", "bermuda masculina", "bermuda tactel masculina", "bermuda moletom masculina",
+        "bermuda jeans feminina", "camiseta masculina", "camiseta básica algodão", "kit camisetas masculinas",
+        "camiseta oversized", "camiseta nike", "camiseta adidas", "camiseta puma", "camiseta feminina",
+        "regata masculina", "regata dry fit", "regata feminina", "regata nike", "regata adidas",
+        "roupa infantil", "conjunto infantil", "vestido feminino", "conjunto feminino", "pijama",
+    ],
     "eletronicos": ["fone bluetooth", "smartwatch", "caixa de som bluetooth", "carregador turbo", "power bank", "smart tv", "câmera wifi", "projetor"],
     "celulares": ["smartphone samsung", "smartphone motorola", "xiaomi redmi", "iphone", "capinha celular", "película celular"],
     "cozinha": ["jogo de panelas", "copos de vidro", "jogo de taças", "forno elétrico", "air fryer", "jogo de facas", "potes herméticos", "liquidificador", "garrafa térmica"],
@@ -77,15 +83,35 @@ CATEGORIAS = {
         "organizador de cozinha", "lixeira inox", "panela de pressão", "espremedor de frutas",
     ],
     "tenis": [
-        "tênis original", "tênis nike original", "tênis adidas original", "tênis olympikus",
-        "tênis mizuno original", "tênis puma original", "tênis new balance original", "tênis asics original",
-        "tênis fila original", "tênis feminino original", "tênis masculino original",
+        "tênis nike original", "tênis nike masculino", "tênis nike feminino", "tênis adidas original",
+        "tênis adidas masculino", "tênis adidas feminino", "tênis puma original", "tênis puma masculino",
+        "tênis new balance original", "tênis asics original", "tênis mizuno original", "tênis fila original",
+        "tênis olympikus", "tênis vans original", "tênis all star converse", "tênis under armour",
+        "tênis feminino original", "tênis masculino original",
     ],
     "automotivo": [
         "tapete de carro", "tapete automotivo borracha", "tapete carpete carro",
         "pneu aro 13", "pneu aro 14", "pneu aro 15", "pneu aro 16", "pneu aro 17",
     ],
 }
+
+# ------------------------------------------------------------------ DESTAQUE (roupas e tênis)
+# Categorias que aparecem com mais frequência no canal e com filtro de qualidade mais rígido
+DESTAQUE = [c.strip() for c in (os.getenv("DESTAQUE") or "moda,tenis").split(",") if c.strip()]
+NOTA_MINIMA_DESTAQUE = float((os.getenv("NOTA_MINIMA_DESTAQUE") or "4.7"))
+VENDAS_MINIMAS_DESTAQUE = int((os.getenv("VENDAS_MINIMAS_DESTAQUE") or "100"))
+MARCAS = ["nike", "adidas", "puma", "new balance", "asics", "mizuno", "fila", "olympikus",
+          "vans", "converse", "all star", "under armour"]
+
+
+def marca_ok(termo: str, nome: str) -> bool:
+    """Se a busca é por uma marca (ex.: 'tênis nike'), o produto precisa ter a marca no nome."""
+    t, n = (termo or "").lower(), (nome or "").lower()
+    for m in MARCAS:
+        if m in t:
+            return m in n or (m == "all star" and "converse" in n) or (m == "converse" and "all star" in n)
+    return True
+
 
 # ------------------------------------------------------------------ DESCONTO E PREÇO
 # Produtos caros aceitam desconto menor; produtos baratos precisam de desconto maior.
@@ -215,7 +241,12 @@ class Shopee:
             if not desconto_ok(desconto, preco) or not n.get("offerLink"):
                 continue
             vendas = int(_num(n.get("sales")) or 0)
-            if nota < NOTA_MINIMA or vendas < VENDAS_MINIMAS:
+            if categoria in DESTAQUE:
+                if nota < NOTA_MINIMA_DESTAQUE or vendas < VENDAS_MINIMAS_DESTAQUE:
+                    continue
+                if not marca_ok(termo, n.get("productName")):
+                    continue
+            elif nota < NOTA_MINIMA or vendas < VENDAS_MINIMAS:
                 continue
             extras = []
             if vendas >= 100:
